@@ -21,15 +21,13 @@ import {
   parseDate,
   buildSalesTrend,
   buildTrendLabel,
-  buildTopProducts,
   buildConversion,
-  buildCategorySales,
   buildOrderTypeMix,
 } from '../../services/dashboard.js'
 import SalesOverview from '../../components/admin/SalesOverview.jsx'
 import RangePicker from '../../components/admin/analytics/RangePicker.jsx'
 import { useAnalyticsRange } from '../../hooks/useAnalyticsRange.js'
-import { isoDay } from '../../services/salesReport.js'
+import { isoDay, netSalesOrders, buildCategoryReport, buildProductReport, categoryPath } from '../../services/salesReport.js'
 
 // SRS refresh cadence for staff analytics (REQ-SD-02)
 
@@ -93,7 +91,11 @@ export default function AdminAnalytics() {
       .catch(() => {})
   }, [liveVersion])
 
-  const orders = useMemo(() => mapOrderRows(rawOrders), [rawOrders])
+  // Every order, for the Recent Orders activity list.
+  const allOrders = useMemo(() => mapOrderRows(rawOrders), [rawOrders])
+  // Sales only: paid orders that were not cancelled, returned or refunded,
+  // with `total` after the order discount (services/salesReport.js).
+  const orders = useMemo(() => netSalesOrders(allOrders), [allOrders])
   const rangeOrders = useMemo(
     () => filterOrdersByRange(orders, timeRange, customWindow),
     [orders, timeRange, customWindow]
@@ -128,7 +130,10 @@ export default function AdminAnalytics() {
   // Sales Overview breakdowns: order-type mix and sales by category for the
   // same window the KPI cards describe.
   const orderMix = useMemo(() => buildOrderTypeMix(rangeOrders), [rangeOrders])
-  const categorySales = useMemo(() => buildCategorySales(rangeOrders, Infinity), [rangeOrders])
+  const categorySales = useMemo(
+    () => buildCategoryReport(rangeOrders).rows.map((c) => ({ category: c.category, sales: c.income, units: c.units })),
+    [rangeOrders]
+  )
   const bucketUnit =
     timeRange === 'Today'
       ? 'hour'
@@ -136,9 +141,13 @@ export default function AdminAnalytics() {
         ? '5-day period'
         : 'day'
 
-  const recentOrders = orders.slice(0, 4)
+  const recentOrders = allOrders.slice(0, 4)
   const topProducts = useMemo(
-    () => buildTopProducts(rangeOrders, products),
+    () =>
+      buildProductReport(rangeOrders, products)
+        .filter((p) => p.units > 0)
+        .slice(0, 4)
+        .map((p) => ({ ...p, sales: p.units, revenue: p.income.toFixed(2) })),
     [rangeOrders, products]
   )
   const conversion = useMemo(
@@ -333,6 +342,8 @@ export default function AdminAnalytics() {
               trendData={trendData}
               orderMix={orderMix}
               categorySales={categorySales}
+              onCategoryClick={(category) => navigate(categoryPath(category) + period.query)}
+              allCategoriesPath={`/admin/analytics/categories${period.query}`}
               rangeLabel={rangeLabel}
               bucketUnit={bucketUnit}
             />
@@ -396,7 +407,9 @@ export default function AdminAnalytics() {
                 </h2>
                 <button
                   type="button"
-                  onClick={() => navigate('/admin/inventory')}
+                  onClick={() => navigate(`/admin/analytics/products${period.query}`)}
+                  aria-label="Open the full product report"
+                  title="Full product report"
                   className="text-gray-400 hover:text-gray-600"
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
@@ -415,8 +428,8 @@ export default function AdminAnalytics() {
                   const resolvedImg = getImageUrl(prod.image)
                   return (
                     <div
-                      key={prod.name}
-                      onClick={() => navigate('/admin/inventory')}
+                      key={prod.key}
+                      onClick={() => prod.inCatalog && navigate(`/admin/inventory/${prod.prodId}`)}
                       className="flex items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-gray-50 transition-colors cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -448,10 +461,10 @@ export default function AdminAnalytics() {
 
               <div className="pt-2 border-t border-gray-100 text-center">
                 <Link
-                  to="/admin/inventory"
+                  to={`/admin/analytics/products${period.query}`}
                   className="text-xs font-bold text-brand-orange hover:underline"
                 >
-                  View Full Inventory Report <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3 inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                  View Full Product Report <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3 inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
                 </Link>
               </div>
             </div>

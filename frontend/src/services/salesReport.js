@@ -58,6 +58,18 @@ export function saleLines(order) {
   })
 }
 
+/**
+ * Counted orders with `total` replaced by their after-discount item income,
+ * so the overview's existing charts and cards (which sum `total`) agree with
+ * the category and product reports.
+ */
+export function netSalesOrders(orders = []) {
+  return countedOrders(orders).map((order) => ({
+    ...order,
+    total: saleLines(order).reduce((sum, line) => sum + line.income, 0),
+  }))
+}
+
 export function buildCategoryReport(orders = []) {
   const counted = countedOrders(orders)
   const byCategory = new Map()

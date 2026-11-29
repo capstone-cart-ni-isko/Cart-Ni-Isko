@@ -10,6 +10,7 @@ import {
   buildCategoryReport,
   buildProductReport,
   categoryPath,
+  netSalesOrders,
 } from '../src/services/salesReport.js'
 import { parseRangeParams } from '../src/services/salesReport.js'
 
@@ -105,6 +106,15 @@ check('refundSummary counts returned and refunded', refundSummary([order('RETURN
   check('includes sold deleted products', pin && pin.inCatalog === false && pin.stock === null)
   check('ranked by income from 1', rows[0].rank === 1 && rows[0].prodId === 1 && rows.at(-1).prodId === 3)
   check('shares of total income', near(hoodie.share, 900 / 990))
+}
+
+// --- net orders for the existing overview charts ------------------------------
+{
+  const net = netSalesOrders([
+    order('CLAIMED', [item(1, 'Hoodie', 'Hoodies', 1, 300), item(2, 'Cap', 'Caps', 1, 100)], { discount: 40 }),
+    order('AWAITING PAYMENT', [item(1, 'Hoodie', 'Hoodies', 1, 300)]),
+  ])
+  check('netSalesOrders keeps counted orders with the after-discount total', net.length === 1 && near(net[0].total, 360), JSON.stringify(net.map((o) => o.total)))
 }
 
 // --- links and URL ------------------------------------------------------------

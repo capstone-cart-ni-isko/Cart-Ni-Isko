@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 
 /**
  * Sales Overview (FLOW-ANALYTICS-03): revenue by order type over the selected
@@ -57,9 +58,12 @@ export default function SalesOverview({
   trendData = [],
   orderMix,
   categorySales = [],
+  onCategoryClick,
+  allCategoriesPath = '',
   rangeLabel = '',
   bucketUnit = 'day',
 }) {
+  const navigate = useNavigate()
   const [view, setView] = useState('chart')
   const [active, setActive] = useState(null)
 
@@ -91,6 +95,14 @@ export default function SalesOverview({
     }
     return head
   }, [categorySales])
+  // The folded "Other (n)" row opens the full category list instead.
+  const openCategory = (c) => {
+    if (c.category.startsWith('Other (')) {
+      if (allCategoriesPath) navigate(allCategoriesPath)
+    } else {
+      onCategoryClick?.(c.category)
+    }
+  }
   const categoryTotal = categories.reduce((sum, c) => sum + c.sales, 0)
   const categoryMax = Math.max(1, ...categories.map((c) => c.sales))
 
@@ -369,6 +381,11 @@ export default function SalesOverview({
       <div className="space-y-3 border-t border-gray-100 pt-5">
         <div className="flex items-baseline justify-between gap-3">
           <h3 className="text-sm font-black text-gray-900">Sales by category</h3>
+          {allCategoriesPath && (
+            <Link to={allCategoriesPath} className="text-xs font-bold text-brand-orange hover:underline shrink-0">
+              View all categories ›
+            </Link>
+          )}
         </div>
         {categories.length === 0 ? (
           <p className="text-xs text-gray-400 py-3 text-center">No category sales in this period.</p>
@@ -377,7 +394,16 @@ export default function SalesOverview({
             {categories.map((c) => (
               <li
                 key={c.category}
-                className="grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)_4.5rem] sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_5.5rem] items-center gap-3"
+                role="button"
+                tabIndex={0}
+                onClick={() => openCategory(c)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    openCategory(c)
+                  }
+                }}
+                className="grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)_4.5rem] sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_5.5rem] items-center gap-3 -mx-2 px-2 py-1 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40"
                 title={`${c.category}: ${peso(c.sales)} (${pctLabel(c.sales, categoryTotal)}), ${c.units} units`}
               >
                 <div className="min-w-0">
