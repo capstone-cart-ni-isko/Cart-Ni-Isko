@@ -1,6 +1,5 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import SearchInput from '../../components/ui/SearchInput.jsx'
 import BackButton from '../../components/ui/BackButton.jsx'
 import DrawerPanel from '../../components/admin/DrawerPanel.jsx'
 import { fetchAdminProducts } from '../../services/adminProducts.js'
@@ -50,10 +49,8 @@ export default function AdminSearch() {
 
   // Keep query in URL
   useEffect(() => {
-    const urlQ = searchParams.get('q') || ''
-    if (urlQ !== query) {
-      setQuery(urlQ)
-    }
+    // React skips the re-render when the value is unchanged.
+    setQuery(searchParams.get('q') || '')
   }, [searchParams])
 
   // Fetch search results
@@ -152,13 +149,13 @@ export default function AdminSearch() {
   }
 
   // Handle returning / leaving focused page
-  const handleBack = () => {
+  const handleBack = useCallback(() => {
     if (canGoBackInApp()) {
       navigate(-1)
     } else {
       navigate('/admin/dashboard')
     }
-  }
+  }, [navigate])
 
   const searchInputRef = useRef(null)
   const previousSearchesRef = useRef(null)
@@ -174,7 +171,7 @@ export default function AdminSearch() {
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [])
+  }, [handleBack])
 
   const totalCount = products.length + orders.length
 

@@ -190,29 +190,16 @@ export default function NotificationCard({
   notification,
   onClick,
   actionLabel = 'View details →',
-  onMarkRead,
-  onViewDetails,
   showMeta = true,
   className = '',
 }) {
   const isUnread = Boolean(notification.unread ?? !notification.read)
   const isPriority = Boolean(notification.priority)
-  const isOrder = Boolean(
-    notification.orderNumber ||
-    String(notification.targetUrl || '').startsWith('/orders')
-  )
-  const hasActions = Boolean(onMarkRead || onViewDetails)
-
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
       onClick?.(notification)
     }
-  }
-
-  const stop = (e) => {
-    e.preventDefault()
-    e.stopPropagation()
   }
 
   return (

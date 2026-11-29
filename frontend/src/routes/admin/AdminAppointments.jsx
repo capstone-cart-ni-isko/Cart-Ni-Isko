@@ -11,7 +11,6 @@ import {
   bulkReschedule,
   SLOT_RULES,
 } from '../../services/appointments.js'
-import { fetchAccounts } from '../../services/accounts.js'
 import Modal from '../../components/ui/Modal.jsx'
 import Button from '../../components/ui/Button.jsx'
 import { logAction } from '../../services/access.js'
@@ -89,7 +88,6 @@ export default function AdminAppointments() {
   })
   const [appointments, setAppointments] = useState([])
   const [slots, setSlots] = useState([])
-  const [inStoreStaff, setInStoreStaff] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [slotsUnavailable, setSlotsUnavailable] = useState(false)
@@ -149,27 +147,6 @@ export default function AdminAppointments() {
   useEffect(() => {
     loadSchedule(selectedDate)
   }, [selectedDate, reloadKey, loadSchedule, version])
-
-  // In-store headcount (REQ-AB-03 thresholds drive the summary copy)
-  useEffect(() => {
-    let cancelled = false
-    fetchAccounts({ account_type: 'employee' })
-      .then((payload) => {
-        if (cancelled) return
-        const employees = Array.isArray(payload?.employees)
-          ? payload.employees
-          : Array.isArray(payload)
-          ? payload.filter((r) => r.emp_id != null)
-          : []
-        const count = employees.filter((r) => {
-          const v = r.emp_instore
-          return v === true || v === 1 || v === '1'
-        }).length
-        setInStoreStaff(count)
-      })
-      .catch(() => { if (!cancelled) setInStoreStaff(null) })
-    return () => { cancelled = true }
-  }, [])
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), [])
   const shiftDate = (delta) => setSelectedDate((d) => addDays(d, delta))

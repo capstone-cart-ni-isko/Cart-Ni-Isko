@@ -49,7 +49,7 @@ export default function ProductAccordion({ details = {}, preOrder = false }) {
         <span className="text-[11px] text-gray-400 font-medium">Fabric & Care Specs</span>
       </div>
 
-      {sections.map(({ key, title, icon, content }) => {
+      {sections.map(({ key, title, content }) => {
         const isOpen = openSections[key]
         return (
           <div key={key} className="transition-colors">

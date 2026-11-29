@@ -1,8 +1,6 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import FocusedLayout from '../components/layout/FocusedLayout.jsx'
 import BackButton from '../components/ui/BackButton.jsx'
-import SearchInput from '../components/ui/SearchInput.jsx'
 import CustomerOrderDetailModal from '../components/orders/CustomerOrderDetailModal.jsx'
 import { searchProducts, fetchSearchHistory, recordSearchQuery, clearSearchHistory } from '../services/products.js'
 import { fetchOrders } from '../services/orders.js'
@@ -52,10 +50,8 @@ export default function CustomerSearch() {
 
   // Keep query synced with URL
   useEffect(() => {
-    const urlQ = searchParams.get('q') || ''
-    if (urlQ !== query) {
-      setQuery(urlQ)
-    }
+    // React skips the re-render when the value is unchanged.
+    setQuery(searchParams.get('q') || '')
   }, [searchParams])
 
   useEffect(() => {
@@ -136,13 +132,13 @@ export default function CustomerSearch() {
   }
 
   // Handle returning / leaving focused page
-  const handleBack = () => {
+  const handleBack = useCallback(() => {
     if (canGoBackInApp()) {
       navigate(-1)
     } else {
       navigate('/home')
     }
-  }
+  }, [navigate])
 
   const searchInputRef = useRef(null)
   const previousSearchesRef = useRef(null)
@@ -158,7 +154,7 @@ export default function CustomerSearch() {
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [])
+  }, [handleBack])
 
   const totalCount = products.length + orders.length
 

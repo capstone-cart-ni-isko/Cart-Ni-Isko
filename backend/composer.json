@@ -26,10 +26,7 @@
             "App\\": "app/",
             "Database\\Factories\\": "database/factories/",
             "Database\\Seeders\\": "database/seeders/"
-        },
-        "exclude-from-classmap": [
-            "app/Http/Controllers/Backups/"
-        ]
+        }
     },
     "autoload-dev": {
         "psr-4": {

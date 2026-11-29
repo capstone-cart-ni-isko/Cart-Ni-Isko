@@ -116,7 +116,7 @@ export default function AdminInventory() {
     .map((product) => normalizeProductCategory(product.categoryName, product.name))
     .filter((category) => !PRODUCT_CATEGORIES.includes(category)))]
   const inventoryFilterCategories = [...PRODUCT_CATEGORIES, ...legacyInventoryCategories]
-  const [expandedRows, setExpandedRows] = useState({})
+  const [expandedRows] = useState({})
   const [selectedVariantIds, setSelectedVariantIds] = useState([])
   const [selectedProductIds, setSelectedProductIds] = useState([])
 
@@ -349,11 +349,6 @@ export default function AdminInventory() {
     setAddVariationPhotoIndex(null)
   }
 
-  // Toggle expand row
-  const toggleRow = (id) => {
-    setExpandedRows((prev) => ({ ...prev, [id]: !prev[id] }))
-  }
-
   // Toggle variant selection
   const toggleVariantSelect = (vId) => {
     setSelectedVariantIds((prev) =>
@@ -569,23 +564,6 @@ export default function AdminInventory() {
     } finally {
       setIsCreatingProduct(false)
     }
-  }
-
-  // Open Edit Product modal pre-filled with current values
-  const openEditModal = (prod) => {
-    setEditTarget(prod)
-    setEditName(prod.name)
-    setEditDesc(prod.description || '')
-    setEditCategory(prod.categoryName || 'Shirts')
-    setEditPrice(String(prod.price ?? ''))
-    setEditPhoto(
-      prod.image && (prod.image.startsWith('http') || prod.image.startsWith('/storage/'))
-        ? prod.image
-        : ''
-    )
-    setUpdateTouched({ name: false, price: false })
-    setUpdateFormError('')
-    setShowEditProductModal(true)
   }
 
   // Edit Product Form submit (calls backend; keeps input on failure per REQ-IM-01)

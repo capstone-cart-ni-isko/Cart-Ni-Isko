@@ -10,7 +10,6 @@ import Modal from '../components/ui/Modal.jsx'
 import LoadingSpinner from '../components/ui/LoadingSpinner.jsx'
 import { ApiErrorText } from '../components/ui/ApiErrorBoundary.jsx'
 import OtpVerifyModal from '../components/ui/OtpVerifyModal.jsx'
-import logo from '../assets/icons/brand/Tindahan ni Isko Logo (Transparent).svg'
 import paymongoLogo from '../assets/icons/brand/paymongo-logo.png'
 import gcashLogo from '../assets/icons/brand/gcash-logo.webp'
 import mayaLogo from '../assets/icons/brand/maya-logo.webp'
@@ -336,6 +335,8 @@ function CheckoutPlaceholder() {
       return undefined
     }
     const bagIdsFromKey = bagIdsKey ? bagIdsKey.split(',').map(Number) : []
+    const [pinLat, pinLng] = deliveryPinKey.split(',').map(Number)
+    const pinFromKey = deliveryPinKey ? { lat: pinLat, lng: pinLng } : null
     let cancelled = false
     ;(async () => {
       try {
@@ -344,7 +345,7 @@ function CheckoutPlaceholder() {
             dispatchType,
             tier,
             deliveryAddress,
-            deliveryPin,
+            deliveryPin: pinFromKey,
             slot,
             bagIds: bagIdsFromKey,
           })
