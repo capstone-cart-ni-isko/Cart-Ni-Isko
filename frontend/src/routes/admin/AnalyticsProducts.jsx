@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import AdminLayout from '../../components/admin/AdminLayout.jsx'
 import StatCard from '../../components/admin/StatCard.jsx'
 import BackButton from '../../components/ui/BackButton.jsx'
 import RangePicker from '../../components/admin/analytics/RangePicker.jsx'
-import { CARD, TH, peso, pctLabel, count, rowLinkProps } from '../../components/admin/analytics/format.js'
+import { CARD, TH, LINK_TEXT, peso, pctLabel, count, rowLinkProps, fromHere } from '../../components/admin/analytics/format.js'
 import { ShareBar, Chevron, EmptyState } from '../../components/admin/analytics/shared.jsx'
 import { useAnalyticsOrders } from '../../hooks/useAnalyticsOrders.js'
 import { buildProductReport } from '../../services/salesReport.js'
@@ -39,6 +39,7 @@ const PAGE_BTN =
 /** Analytics → Product Performance: every product ranked by income. */
 export default function AnalyticsProducts() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { rangeOrders, products, period } = useAnalyticsOrders()
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -164,8 +165,7 @@ export default function AnalyticsProducts() {
                   {pageRows.map((row) => (
                     <tr
                       key={row.key}
-                      aria-label={row.inCatalog ? `Open ${row.name}` : undefined}
-                      {...rowLinkProps(row.inCatalog ? () => navigate(`/admin/inventory/${row.prodId}`) : null)}
+                      {...rowLinkProps(row.inCatalog ? () => navigate(`/admin/inventory/${row.prodId}`, { state: fromHere(location) }) : null)}
                     >
                       <td className="py-2.5 pr-3 font-black text-gray-400 tabular-nums">#{row.rank}</td>
                       <td className="py-2.5 pr-3">
@@ -176,7 +176,15 @@ export default function AnalyticsProducts() {
                             className="w-9 h-9 rounded-lg bg-gray-50 object-contain p-0.5 border border-gray-100 shrink-0"
                           />
                           <div className="min-w-0">
-                            <p className="font-bold text-gray-900 truncate max-w-[14rem]">{row.name}</p>
+                            <p className="font-bold text-gray-900 truncate max-w-[14rem]">
+                              {row.inCatalog ? (
+                                <Link to={`/admin/inventory/${row.prodId}`} state={fromHere(location)} className={LINK_TEXT}>
+                                  {row.name}
+                                </Link>
+                              ) : (
+                                row.name
+                              )}
+                            </p>
                             <div className="flex gap-1 mt-0.5">
                               {row.preorder && (
                                 <span className="text-2xs font-bold px-1.5 rounded bg-orange-50 text-brand-orange">Pre-order</span>

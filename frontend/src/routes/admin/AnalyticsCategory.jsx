@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import AdminLayout from '../../components/admin/AdminLayout.jsx'
 import StatCard from '../../components/admin/StatCard.jsx'
 import BackButton from '../../components/ui/BackButton.jsx'
 import RangePicker from '../../components/admin/analytics/RangePicker.jsx'
-import { CARD, TH, peso, pctLabel, count, rowLinkProps } from '../../components/admin/analytics/format.js'
+import { CARD, TH, LINK_TEXT, peso, pctLabel, count, rowLinkProps, fromHere } from '../../components/admin/analytics/format.js'
 import { ShareBar, Chevron, EmptyState } from '../../components/admin/analytics/shared.jsx'
 import { useAnalyticsOrders } from '../../hooks/useAnalyticsOrders.js'
 import { buildCategoryReport, buildProductReport } from '../../services/salesReport.js'
@@ -21,11 +21,13 @@ function safeDecode(value) {
 /** Analytics → one category: its products and how each one sold. */
 export default function AnalyticsCategory() {
   const navigate = useNavigate()
+  const location = useLocation()
   const category = safeDecode(useParams().category)
   const { rangeOrders, products, period } = useAnalyticsOrders()
 
   const categoryReport = useMemo(() => buildCategoryReport(rangeOrders), [rangeOrders])
   const summary = categoryReport.rows.find((r) => r.category === category) || null
+  const refunds = categoryReport.refundsByCategory[category] || { count: 0, amount: 0 }
   const rows = useMemo(() => {
     const inCategory = buildProductReport(rangeOrders, products).filter((r) => r.category === category)
     const total = inCategory.reduce((sum, r) => sum + r.income, 0)
@@ -52,10 +54,19 @@ export default function AnalyticsCategory() {
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard title="INCOME" value={peso(summary?.income)} subtitle="After discounts" />
+          <StatCard
+            title="INCOME"
+            value={peso(summary?.income)}
+            subtitle={`${pctLabel(summary?.share)} of ${peso(categoryReport.totals.income, 0)} total`}
+          />
           <StatCard title="UNITS SOLD" value={count(summary?.units)} subtitle={`${rows.filter((r) => r.units > 0).length} products sold`} />
           <StatCard title="ORDERS" value={count(summary?.orders)} subtitle="Paid orders with this category" />
-          <StatCard title="SHARE OF SALES" value={pctLabel(summary?.share)} subtitle={`of ${peso(categoryReport.totals.income, 0)} total`} />
+          <StatCard
+            title="RETURNS / REFUNDS"
+            value={count(refunds.count)}
+            subtitle={`${peso(refunds.amount)} not counted as sales`}
+            iconBg="bg-rose-50"
+          />
         </div>
 
         <div className={CARD}>
@@ -85,8 +96,7 @@ export default function AnalyticsCategory() {
                   {rows.map((row) => (
                     <tr
                       key={row.key}
-                      aria-label={row.inCatalog ? `Open ${row.name}` : undefined}
-                      {...rowLinkProps(row.inCatalog ? () => navigate(`/admin/inventory/${row.prodId}`) : null)}
+                      {...rowLinkProps(row.inCatalog ? () => navigate(`/admin/inventory/${row.prodId}`, { state: fromHere(location) }) : null)}
                     >
                       <td className="py-2.5 pr-3">
                         <div className="flex items-center gap-3 min-w-0">
@@ -96,7 +106,15 @@ export default function AnalyticsCategory() {
                             className="w-9 h-9 rounded-lg bg-gray-50 object-contain p-0.5 border border-gray-100 shrink-0"
                           />
                           <div className="min-w-0">
-                            <p className="font-bold text-gray-900 truncate max-w-[16rem]">{row.name}</p>
+                            <p className="font-bold text-gray-900 truncate max-w-[16rem]">
+                              {row.inCatalog ? (
+                                <Link to={`/admin/inventory/${row.prodId}`} state={fromHere(location)} className={LINK_TEXT}>
+                                  {row.name}
+                                </Link>
+                              ) : (
+                                row.name
+                              )}
+                            </p>
                             <div className="flex gap-1 mt-0.5">
                               {row.preorder && (
                                 <span className="text-2xs font-bold px-1.5 rounded bg-orange-50 text-brand-orange">Pre-order</span>

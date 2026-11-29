@@ -394,20 +394,20 @@ export default function SalesOverview({
             {categories.map((c) => (
               <li
                 key={c.category}
-                role="button"
-                tabIndex={0}
-                onClick={() => openCategory(c)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    openCategory(c)
-                  }
+                onClick={(e) => {
+                  if (!e.target.closest('button')) openCategory(c)
                 }}
-                className="grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)_4.5rem] sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_5.5rem] items-center gap-3 -mx-2 px-2 py-1 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/40"
+                className="grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)_4.5rem] sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_5.5rem] items-center gap-3 -mx-2 px-2 py-1 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors"
                 title={`${c.category}: ${peso(c.sales)} (${pctLabel(c.sales, categoryTotal)}), ${c.units} units`}
               >
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-gray-800 truncate">{c.category}</p>
+                  <button
+                    type="button"
+                    onClick={() => openCategory(c)}
+                    className="block max-w-full text-left text-xs font-semibold text-gray-800 truncate hover:text-brand-orange focus:outline-none focus-visible:text-brand-orange focus-visible:underline cursor-pointer"
+                  >
+                    {c.category}
+                  </button>
                   <p className="text-2xs text-gray-500 font-medium tabular-nums">
                     {c.units} unit{c.units === 1 ? '' : 's'}
                   </p>

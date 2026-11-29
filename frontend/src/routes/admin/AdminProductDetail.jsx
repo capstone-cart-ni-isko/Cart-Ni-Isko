@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useAdmin } from '../../hooks/useAdmin.js'
 import { useToast } from '../../hooks/useToast.js'
 import AdminLayout from '../../components/admin/AdminLayout.jsx'
@@ -84,6 +84,7 @@ export default function AdminProductDetail() {
   const { prodId } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const { showToast } = useToast()
   const {
     updateProduct,
@@ -555,8 +556,13 @@ export default function AdminProductDetail() {
       <div className="space-y-4 animate-fade-in pb-10">
         {/* FLOW-NAV-01: a working back control, top-left, at the page level. */}
         <div className="flex items-center justify-between gap-3">
+          {/* Opened from Analytics: go back there, with its period and filters. */}
           <BackButton
-            to="/admin/inventory"
+            to={
+              typeof location.state?.from === 'string' && location.state.from.startsWith('/admin/')
+                ? location.state.from
+                : '/admin/inventory'
+            }
           />
           <div className="flex items-center gap-2">
             {!isStaff && (

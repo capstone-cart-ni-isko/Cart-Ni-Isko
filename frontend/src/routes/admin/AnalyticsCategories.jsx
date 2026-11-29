@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import AdminLayout from '../../components/admin/AdminLayout.jsx'
 import StatCard from '../../components/admin/StatCard.jsx'
 import BackButton from '../../components/ui/BackButton.jsx'
 import RangePicker from '../../components/admin/analytics/RangePicker.jsx'
-import { CARD, TH, peso, pctLabel, count, rowLinkProps } from '../../components/admin/analytics/format.js'
+import { CARD, TH, LINK_TEXT, peso, pctLabel, count, rowLinkProps } from '../../components/admin/analytics/format.js'
 import { ShareBar, Chevron, EmptyState } from '../../components/admin/analytics/shared.jsx'
 import { useAnalyticsOrders } from '../../hooks/useAnalyticsOrders.js'
 import { buildCategoryReport, categoryPath } from '../../services/salesReport.js'
@@ -67,10 +67,13 @@ export default function AnalyticsCategories() {
                   {report.rows.map((row) => (
                     <tr
                       key={row.category}
-                      aria-label={`Open ${row.category}`}
                       {...rowLinkProps(() => navigate(categoryPath(row.category) + period.query))}
                     >
-                      <td className="py-3 pr-3 font-bold text-gray-900">{row.category}</td>
+                      <td className="py-3 pr-3 font-bold text-gray-900">
+                        <Link to={categoryPath(row.category) + period.query} className={LINK_TEXT}>
+                          {row.category}
+                        </Link>
+                      </td>
                       <td className="py-3 pr-3 text-right tabular-nums">{count(row.orders)}</td>
                       <td className="py-3 pr-3 text-right tabular-nums">{count(row.units)}</td>
                       <td className="py-3 pr-3 text-right tabular-nums font-bold text-gray-900">{peso(row.income)}</td>

@@ -30,16 +30,18 @@ const order = (rawStatus, items, extra = {}) => ({
   items,
   total: items.reduce((s, i) => s + i.lineTotal, 0),
   createdAt: extra.createdAt || '2026-11-20 10:00:00',
-  raw: { ord_discount: extra.discount ?? 0 },
+  raw: { ord_discount: extra.discount ?? 0, pay_received: extra.paid ?? 0 },
 })
 
 // --- which orders count -----------------------------------------------------
 for (const s of ['AWAITING PAYMENT', 'CANCELLED', 'RETURNED', 'REFUNDED']) {
   check(`${s} is not a sale`, isCountedSale(order(s, [])) === false)
 }
-for (const s of ['CLAIMED', 'UNCLAIMED', 'CANCEL REQUESTED', 'TO CLAIM']) {
+for (const s of ['CLAIMED', 'UNCLAIMED', 'TO CLAIM']) {
   check(`${s} is a sale`, isCountedSale(order(s, [])) === true)
 }
+check('paid cancel request is still a sale', isCountedSale(order('CANCEL REQUESTED', [], { paid: 500 })) === true)
+check('unpaid cancel request is not a sale', isCountedSale(order('CANCEL REQUESTED', [])) === false)
 check(
   'countedOrders drops excluded orders',
   countedOrders([order('CLAIMED', []), order('CANCELLED', []), order('TO CLAIM', [])]).length === 2
@@ -77,6 +79,14 @@ check(
   check('shares sum to 1', near(report.rows.reduce((s, r) => s + r.share, 0), 1))
   check('refunds reported separately', report.refunds.count === 1 && near(report.refunds.amount, 500), JSON.stringify(report.refunds))
   check('empty report has zero shares', buildCategoryReport([]).rows.length === 0 && buildCategoryReport([]).totals.income === 0)
+}
+{
+  const r = buildCategoryReport([
+    order('REFUNDED', [item(1, 'Hoodie', 'Hoodies', 1, 300), item(2, 'Cap', 'Caps', 1, 100)], { discount: 40 }),
+    order('RETURNED', [item(1, 'Hoodie', 'Hoodies', 1, 200)]),
+  ])
+  check('refund amount is after discount', near(r.refunds.amount, 560), String(r.refunds.amount))
+  check('refunds per category', r.refundsByCategory.Hoodies?.count === 2 && near(r.refundsByCategory.Hoodies?.amount, 470) && r.refundsByCategory.Caps?.count === 1 && near(r.refundsByCategory.Caps?.amount, 90), JSON.stringify(r.refundsByCategory))
 }
 check('refundSummary counts returned and refunded', refundSummary([order('RETURNED', [item(1, 'a', 'Pins', 1, 30)]), order('CLAIMED', [])]).count === 1)
 

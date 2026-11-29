@@ -17,20 +17,23 @@ export const pctLabel = (share) => {
 
 export const count = (n) => (Number(n) || 0).toLocaleString('en-US')
 
-/** Clickable table row: mouse, Enter and Space all open it. */
+/**
+ * A row the mouse can click anywhere on. Keyboard and screen-reader users use
+ * the real <Link> in the row's name cell, which also allows Ctrl-click to
+ * open a new tab; clicks on that link are left to it.
+ */
 export function rowLinkProps(onOpen) {
   if (!onOpen) return {}
   return {
-    role: 'link',
-    tabIndex: 0,
-    onClick: onOpen,
-    onKeyDown: (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault()
-        onOpen()
-      }
+    onClick: (e) => {
+      if (e.target.closest('a, button, input, select')) return
+      onOpen()
     },
-    className:
-      'cursor-pointer hover:bg-gray-50 transition-colors focus:outline-none focus-visible:bg-orange-50/60',
+    className: 'cursor-pointer hover:bg-gray-50 transition-colors',
   }
 }
+
+export const LINK_TEXT = 'hover:text-brand-orange hover:underline focus:outline-none focus-visible:underline focus-visible:text-brand-orange'
+
+/** Router state that lets the product page's back button return here. */
+export const fromHere = (location) => ({ from: location.pathname + location.search })

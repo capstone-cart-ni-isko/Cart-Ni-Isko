@@ -17,8 +17,16 @@ const REFUND_STATUSES = ['RETURNED', 'REFUNDED']
 
 const statusOf = (order) => String(order?.rawStatus || '').trim().toUpperCase()
 
+// A cancellation can be requested before paying, so a cancel request only
+// counts when money was actually received (PayMongo and POS set pay_received).
+const hasPayment = (order) =>
+  Number(order?.raw?.pay_received) > 0 || Number(order?.raw?.pay_given) > 0
+
 export function isCountedSale(order) {
-  return !SALE_EXCLUDED_STATUSES.includes(statusOf(order))
+  const status = statusOf(order)
+  if (SALE_EXCLUDED_STATUSES.includes(status)) return false
+  if (status === 'CANCEL REQUESTED') return hasPayment(order)
+  return true
 }
 
 export function isRefund(order) {
@@ -33,7 +41,7 @@ export function refundSummary(orders = []) {
   const refunds = orders.filter(isRefund)
   return {
     count: refunds.length,
-    amount: refunds.reduce((sum, order) => sum + (Number(order.total) || 0), 0),
+    amount: refunds.reduce((sum, order) => sum + saleLines(order).reduce((s, line) => s + line.income, 0), 0),
   }
 }
 
@@ -100,7 +108,25 @@ export function buildCategoryReport(orders = []) {
       income: totalIncome,
     },
     refunds: refundSummary(orders),
+    refundsByCategory: refundsByCategory(orders),
   }
+}
+
+/** Returned/refunded orders per category: { [category]: { count, amount } }. */
+function refundsByCategory(orders = []) {
+  const out = {}
+  orders.filter(isRefund).forEach((order) => {
+    const seen = new Set()
+    saleLines(order).forEach((line) => {
+      const entry = (out[line.category] ||= { count: 0, amount: 0 })
+      entry.amount += line.income
+      if (!seen.has(line.category)) {
+        entry.count += 1
+        seen.add(line.category)
+      }
+    })
+  })
+  return out
 }
 
 /**

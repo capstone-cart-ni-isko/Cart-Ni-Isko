@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useApiChange } from '../../hooks/useApiChange.js'
 import { setVisibleInterval, BACKUP_POLL_MS } from '../../utils/visibleInterval.js'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAdmin } from '../../hooks/useAdmin.js'
 import AdminLayout from '../../components/admin/AdminLayout.jsx'
 import StatCard from '../../components/admin/StatCard.jsx'
@@ -26,6 +26,7 @@ import {
 } from '../../services/dashboard.js'
 import SalesOverview from '../../components/admin/SalesOverview.jsx'
 import RangePicker from '../../components/admin/analytics/RangePicker.jsx'
+import { LINK_TEXT, rowLinkProps, fromHere } from '../../components/admin/analytics/format.js'
 import { useAnalyticsRange } from '../../hooks/useAnalyticsRange.js'
 import { isoDay, netSalesOrders, buildCategoryReport, buildProductReport, categoryPath } from '../../services/salesReport.js'
 
@@ -61,6 +62,7 @@ function customerTrend(rows, range, custom = null) {
 
 export default function AdminAnalytics() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { orders: rawOrders = [], refreshOrders, products = [] } = useAdmin()
   const period = useAnalyticsRange()
   const { range: timeRange, customWindow } = period
@@ -151,8 +153,9 @@ export default function AdminAnalytics() {
     [rangeOrders, products]
   )
   const conversion = useMemo(
-    () => buildConversion({ orders, cartRows: snapshot?.cartRows || [], accounts: snapshot?.accounts || {} }),
-    [orders, snapshot]
+    // The funnel measures checkouts, paid or not, so it reads every order.
+    () => buildConversion({ orders: allOrders, cartRows: snapshot?.cartRows || [], accounts: snapshot?.accounts || {} }),
+    [allOrders, snapshot]
   )
 
   // FLOW-ANALYTICS-08 / REQ-ANALYTICS-06: the export carries the active date
@@ -429,8 +432,12 @@ export default function AdminAnalytics() {
                   return (
                     <div
                       key={prod.key}
-                      onClick={() => prod.inCatalog && navigate(`/admin/inventory/${prod.prodId}`)}
-                      className="flex items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-gray-50 transition-colors cursor-pointer"
+                      {...(prod.inCatalog
+                        ? rowLinkProps(() => navigate(`/admin/inventory/${prod.prodId}`, { state: fromHere(location) }))
+                        : {})}
+                      className={`flex items-center justify-between gap-3 p-2.5 rounded-xl transition-colors ${
+                        prod.inCatalog ? 'cursor-pointer hover:bg-gray-50' : ''
+                      }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <span className="text-xs font-black text-gray-400 w-4 text-center">
@@ -443,7 +450,13 @@ export default function AdminAnalytics() {
                         />
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-gray-900 truncate">
-                            {prod.name}
+                            {prod.inCatalog ? (
+                              <Link to={`/admin/inventory/${prod.prodId}`} state={fromHere(location)} className={LINK_TEXT}>
+                                {prod.name}
+                              </Link>
+                            ) : (
+                              prod.name
+                            )}
                           </p>
                           <p className="text-2xs text-gray-400 font-semibold">
                             {prod.category}
