@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react'
-import { useSearchParams, useNavigate, Link } from 'react-router-dom'
+import { useSearchParams, useNavigate } from 'react-router-dom'
 import { useAdmin } from '../../hooks/useAdmin.js'
 import { useToast } from '../../hooks/useToast.js'
 import AdminLayout from '../../components/admin/AdminLayout.jsx'
@@ -55,17 +55,6 @@ const OPTION_NAME_SUGGESTIONS = ['Color', 'Size', 'Material', 'Style']
 
 const BLANK_VARIATION = { name: '', stock: '', markup: '', pic: '' }
 
-/** The axes a product's variations use (Color, Size, Material …), in order. */
-function variantAxes(prod) {
-  const axes = []
-  ;(prod?.variants || []).forEach((variant) => {
-    Object.keys(variant?.options || {}).forEach((axis) => {
-      if (!axes.includes(axis)) axes.push(axis)
-    })
-  })
-  return axes
-}
-
 /** Stable key of a combination, so a row survives an edit of the axes. */
 function optionKey(options) {
   return JSON.stringify(
@@ -100,7 +89,7 @@ function cartesian(axes) {
 }
 
 export default function AdminInventory() {
-  const { addProduct, updateProduct, deleteProduct, unlistProduct, sellProduct, adjustStock, setProductPreorder, updateVariant, removeVariant, products: backendProducts, productsLoading, currentAdminUser } = useAdmin()
+  const { addProduct, deleteProduct, unlistProduct, sellProduct, setProductPreorder, products: backendProducts, productsLoading, currentAdminUser } = useAdmin()
   const { showToast } = useToast()
 
   // Staff may VIEW the inventory but cannot add, edit, or delete products.
@@ -116,8 +105,6 @@ export default function AdminInventory() {
     .map((product) => normalizeProductCategory(product.categoryName, product.name))
     .filter((category) => !PRODUCT_CATEGORIES.includes(category)))]
   const inventoryFilterCategories = [...PRODUCT_CATEGORIES, ...legacyInventoryCategories]
-  const [expandedRows] = useState({})
-  const [selectedVariantIds, setSelectedVariantIds] = useState([])
   const [selectedProductIds, setSelectedProductIds] = useState([])
 
   // Filters state
@@ -135,10 +122,6 @@ export default function AdminInventory() {
   // "Showing 1–10 of 195 items" while none of its page buttons had a handler.
   const [page, setPage] = useState(1)
   const PAGE_SIZE = 10
-
-  // Batch stock adjustment state
-  const [batchActionType, setBatchActionType] = useState('add')
-  const [batchQtyInput, setBatchQtyInput] = useState('')
 
   // Modals state
   const [showAddProductModal, setShowAddProductModal] = useState(false)
@@ -235,31 +218,10 @@ export default function AdminInventory() {
     )
   }
 
-  // Edit / Delete product state (backend-driven)
-  const [showEditProductModal, setShowEditProductModal] = useState(false)
-  const [editTarget, setEditTarget] = useState(null)
-  const [editName, setEditName] = useState('')
-  const [editDesc, setEditDesc] = useState('')
-  const [editCategory, setEditCategory] = useState('Shirts')
-  const editCategoryOptions = PRODUCT_CATEGORIES.includes(editCategory)
-    ? PRODUCT_CATEGORIES
-    : [...PRODUCT_CATEGORIES, editCategory]
-  const [editPrice, setEditPrice] = useState('')
-  const [editPhoto, setEditPhoto] = useState('')
+  // Delete product state (backend-driven)
   const [deleteTarget, setDeleteTarget] = useState(null)
-  // REQ-MANAGE_INV / DOMAIN 16: destructive confirmations are dialogs, never
-  // window.confirm - one for removing a combination, one for replacing the
-  // hand-typed variation list with the axis matrix.
-  const [pendingVariantRemoval, setPendingVariantRemoval] = useState(null)
-
-  // One combination at a time (FLOW-MANAGE_INV-01). The row the drawer's Edit
-  // button opens, plus the fields of it the admin is changing.
-  const [variantEditor, setVariantEditor] = useState(null)
-  const [variantDraft, setVariantDraft] = useState({ name: '', stock: '', markup: '', pic: '', preorder: false })
-
-  // File inputs for real photo uploads (add + edit modals)
+  // File inputs for real photo uploads (add-product form)
   const addPhotoRef = useRef(null)
-  const editPhotoRef = useRef(null)
   const addVariationPhotoRef = useRef(null)
   const [addVariationPhotoIndex, setAddVariationPhotoIndex] = useState(null)
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false)
@@ -270,18 +232,10 @@ export default function AdminInventory() {
      and `*FormError` carries the messages that belong to the whole form
      (one variation row, a failed save). */
   const [createTouched, setCreateTouched] = useState({ name: false, price: false })
-  const [updateTouched, setUpdateTouched] = useState({ name: false, price: false })
-  const [variantTouched, setVariantTouched] = useState({ stock: false, markup: false })
   const [createFormError, setCreateFormError] = useState('')
-  const [updateFormError, setUpdateFormError] = useState('')
-  const [variantFormError, setVariantFormError] = useState('')
 
   const createNameError = createTouched.name && !newProdName.trim() ? 'Product name is required.' : ''
   const createPriceError = createTouched.price && !(parseFloat(newProdPrice) > 0) ? 'Product price must be greater than zero.' : ''
-  const updateNameError = updateTouched.name && !editName.trim() ? 'Product name is required.' : ''
-  const updatePriceError = updateTouched.price && !(parseFloat(editPrice) > 0) ? 'Product price must be greater than zero.' : ''
-  const variantStockError = variantTouched.stock && !(Number.parseInt(variantDraft.stock, 10) >= 0) ? 'Stock must be zero or more.' : ''
-  const variantMarkupError = variantTouched.markup && Number.parseFloat(variantDraft.markup) < 0 ? 'The add-on price cannot be negative.' : ''
 
   // REQ-ADD_PROD-07: one shared guard for every upload the form makes.
   const assertImageAcceptable = (file) => {
@@ -318,17 +272,8 @@ export default function AdminInventory() {
     if (url) setNewProdPhoto(url)
   }
 
-  const handleEditPhotoChange = async (e) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    const url = await uploadProductImage(file)
-    if (url) setEditPhoto(url)
-  }
-
   // A per-variation image, uploaded through the same endpoint and guard. The
-  // same file input serves the add-product form and the combination editor, so
-  // it lands wherever the upload was started.
+  // lands on whichever variation row started the upload.
   const handleVariationPhotoChange = async (e) => {
     const file = e.target.files?.[0]
     e.target.value = ''
@@ -336,73 +281,11 @@ export default function AdminInventory() {
     const url = await uploadProductImage(file)
     if (!url) return
 
-    if (variantEditor?.pickingPhoto) {
-      setVariantDraft((draft) => ({ ...draft, pic: url }))
-      setVariantEditor((editor) => ({ ...editor, pickingPhoto: false }))
-      return
-    }
-
     if (addVariationPhotoIndex === null) return
     setNewProdVariations((rows) =>
       rows.map((row, i) => (i === addVariationPhotoIndex ? { ...row, pic: url } : row))
     )
     setAddVariationPhotoIndex(null)
-  }
-
-  // Toggle variant selection
-  const toggleVariantSelect = (vId) => {
-    setSelectedVariantIds((prev) =>
-      prev.includes(vId) ? prev.filter((id) => id !== vId) : [...prev, vId]
-    )
-  }
-
-  // Stock stepper increment / decrement (calls backend).
-  //
-  // The stepper sits on a per-variation row, so the new value targets THAT
-  // variation (prodvar_id). Sending the product total instead made the
-  // backend move the whole delta onto the main variation, leaving every other
-  // row's number unchanged on screen.
-  const handleVariantStockChange = (prodId, varId, delta) => {
-    const product = productsList.find((p) => p.id === prodId)
-    if (!product) return
-
-    const variant = (product.variants || []).find((v) => v.id === varId)
-    const numericVarId = /^var-\d+$/.test(String(varId)) ? Number(String(varId).replace('var-', '')) : null
-    if (variant && numericVarId !== null) {
-      const next = Math.max(0, (Number(variant.stock) || 0) + delta)
-      adjustStock(prodId, next, numericVarId)
-      return
-    }
-
-    // Fallback for rows the mapper built without a real prodvar_id.
-    const newTotal = Math.max(0, product.totalStock + delta)
-    adjustStock(prodId, newTotal)
-  }
-
-  // Batch Apply stock change (calls backend)
-  const handleApplyBatchStock = () => {
-    const qty = parseInt(batchQtyInput, 10)
-    if (isNaN(qty) || qty < 0) return
-
-    // Group requested adjustments per product to avoid stale-overwrite issues
-    const adjustments = new Map()
-    selectedVariantIds.forEach((varId) => {
-      const product = productsList.find((p) =>
-        (p.variants || []).some((v) => v.id === varId)
-      )
-      if (!product || adjustments.has(product.id)) return
-      const base = Number(product.totalStock) || 0
-      const nextTotal =
-        batchActionType === 'set'
-          ? qty
-          : batchActionType === 'subtract'
-          ? base - qty
-          : base + qty
-      adjustments.set(product.id, Math.max(0, nextTotal))
-    })
-
-    adjustments.forEach((newTotal, prodId) => adjustStock(prodId, newTotal))
-    setBatchQtyInput('')
   }
 
   // Chips are derived from the facet state instead of a hardcoded demo list
@@ -566,101 +449,11 @@ export default function AdminInventory() {
     }
   }
 
-  // Edit Product Form submit (calls backend; keeps input on failure per REQ-IM-01)
-  //
-  // The product-level fields only. A variation is edited one row at a time on
-  // the product detail page (through the `variant` payload of the same
-  // endpoint), and the bulk `variations` path reconciles a whole set - a
-  // reconciliation that replaced every row would orphan the bag rows of
-  // customers already holding those variations and detach their sales history.
-  const handleUpdateProduct = async (e) => {
-    e.preventDefault()
-    if (!editTarget) return
-    // FLOW-ADD_PROD-05: refuse non-positive input inline instead of coercing.
-    const price = parseFloat(editPrice)
-    if (!editName.trim()) {
-      setUpdateTouched((t) => ({ ...t, name: true }))
-      return
-    }
-    if (!(price > 0)) {
-      setUpdateTouched((t) => ({ ...t, price: true }))
-      return
-    }
-    setUpdateFormError('')
-    const result = await updateProduct(editTarget.id, {
-      prod_name: editName.trim(),
-      prod_desc: editDesc,
-      prod_categ: editCategory,
-      prod_price: price,
-      ...(editPhoto ? { prod_images: [editPhoto] } : {}),
-    })
-    if (!result.success) {
-      // Rule 66/67 + REQ-IM-01: a refused save is reported, never swallowed.
-      const message = result.error || 'The changes could not be saved. Please try again.'
-      showToast(message, 'error')
-      setUpdateFormError(message)
-      return
-    }
-    setShowEditProductModal(false)
-    setEditTarget(null)
-  }
-
   // Delete Product (calls backend soft-delete)
   const handleDeleteProduct = () => {
     if (!deleteTarget) return
     deleteProduct(deleteTarget.id)
     setDeleteTarget(null)
-  }
-
-  /**
-   * FLOW-MANAGE_INV-01: edit the details of ONE combination of a product. The
-   * combination itself (its axis values) is editable too: renaming the label
-   * here only overrides how it is shown, while the axe values stay the identity
-   * the backend de-duplicates on - so "Cream / Medium" can never be minted
-   * twice for the same shirt.
-   */
-  const openVariantEditor = (prod, variant) => {
-    setVariantEditor({ prodId: prod.prodId, variant })
-    setVariantTouched({ stock: false, markup: false })
-    setVariantFormError('')
-    setVariantDraft({
-      name: variant.name || '',
-      stock: String(variant.stock ?? ''),
-      markup: String(variant.markup ?? ''),
-      pic: variant.pic || '',
-      preorder: !!variant.preorder,
-    })
-  }
-
-  const handleVariantEditorSave = async () => {
-    if (!variantEditor) return
-    const stock = Number.parseInt(variantDraft.stock, 10)
-    const markup = Number.parseFloat(variantDraft.markup)
-    if (!Number.isFinite(stock) || stock < 0) {
-      setVariantTouched((t) => ({ ...t, stock: true }))
-      return
-    }
-    if (Number.isFinite(markup) && markup < 0) {
-      setVariantTouched((t) => ({ ...t, markup: true }))
-      return
-    }
-    setVariantFormError('')
-    const result = await updateVariant(variantEditor.prodId, variantEditor.variant.prodvarId, {
-      prodvar_stock: stock,
-      prodvar_markup: Number.isFinite(markup) ? markup : 0,
-      // A pre-order combination is produced to order: it stays orderable with
-      // nothing on the shelf and no delivery date can be promised for it.
-      prodvar_preorder: !!variantDraft.preorder,
-      ...(variantDraft.pic !== variantEditor.variant.pic ? { prodvar_pic: variantDraft.pic } : {}),
-    })
-    if (result.success) {
-      setVariantEditor(null)
-      showToast('Variation updated.', 'success')
-    } else {
-      const message = result.error || 'The variation could not be saved.'
-      showToast(message, 'error')
-      setVariantFormError(message)
-    }
   }
 
   // Filtered + sorted list. Every facet select used to be decorative — only
@@ -1048,7 +841,6 @@ export default function AdminInventory() {
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
                 {pagedProducts.map((prod) => {
-                  const isExpanded = !!expandedRows[prod.id]
                   const hasVariants = prod.variants && prod.variants.length > 0
 
                   return (
@@ -1239,226 +1031,6 @@ export default function AdminInventory() {
                         </td>
                       </tr>
 
-                      {/* Nested Variants drawer */}
-                      {isExpanded && hasVariants && (
-                        <tr className="bg-gray-50/40">
-                          <td colSpan={8} className="p-0 border-b border-gray-200">
-                            <div className="my-3 ml-10 mr-4 pl-4 border-l-2 border-orange-400 space-y-3">
-                              <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-                                <table className="w-full text-left text-xs">
-                                  <thead>
-                                    <tr className="border-b border-gray-200 bg-gray-50/80 text-2xs font-bold text-gray-400 uppercase tracking-wider">
-                                      <th className="px-3 py-2 w-8" />
-                                      {/* One column per axis (COLOR | SIZE | …);
-                                          a product without axes keeps VARIANT. */}
-                                      {variantAxes(prod).length > 0 ? (
-                                        variantAxes(prod).map((axis) => (
-                                          <th key={axis} className="px-3 py-2">{axis}</th>
-                                        ))
-                                      ) : (
-                                        <th className="px-3 py-2">VARIANT</th>
-                                      )}
-                                      <th className="px-3 py-2">SKU</th>
-                                      <th className="px-3 py-2">STOCK</th>
-                                      <th className="px-3 py-2">PRICE</th>
-                                      <th className="px-3 py-2">STATUS</th>
-                                      <th className="px-3 py-2">LAST UPDATED</th>
-                                      <th className="px-3 py-2 text-right">ACTIONS</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody className="divide-y divide-gray-100">
-                                    {prod.variants.map((variant) => {
-                                      const isVarSelected = selectedVariantIds.includes(variant.id)
-                                      return (
-                                        <tr
-                                          key={variant.id}
-                                          className={`hover:bg-orange-50/20 transition-colors ${
-                                            isVarSelected ? 'bg-orange-50/30' : ''
-                                          }`}
-                                        >
-                                          <td className="px-3 py-2">
-                                            <input
-                                              type="checkbox"
-                                              checked={isVarSelected}
-                                              onChange={() => toggleVariantSelect(variant.id)}
-                                              className="rounded text-brand-orange focus:ring-0"
-                                            />
-                                          </td>
-                                          {variantAxes(prod).length > 0 ? (
-                                            variantAxes(prod).map((axis) => (
-                                              <td key={axis} className="px-3 py-2 font-bold text-gray-800 text-xs">
-                                                {variant.options?.[axis] || <span className="text-gray-300">—</span>}
-                                              </td>
-                                            ))
-                                          ) : (
-                                            <td className="px-3 py-2 font-bold text-gray-800 text-xs">
-                                              {variant.label || variant.name}
-                                            </td>
-                                          )}
-                                          <td className="px-3 py-2 text-gray-500 font-medium text-xs">
-                                            {variant.sku}
-                                          </td>
-                                          <td className="px-3 py-2">
-                                            {/* Stepper [- count +] - Rectangular */}
-                                            <div className="inline-flex items-center border border-gray-200 rounded-md bg-white overflow-hidden shadow-2xs">
-                                              <button
-                                                type="button"
-                                                onClick={() => handleVariantStockChange(prod.id, variant.id, -1)}
-                                                className="px-2.5 py-1 text-gray-500 hover:bg-gray-100 font-bold text-xs cursor-pointer"
-                                              >
-                                                −
-                                              </button>
-                                              <span className="px-3 py-1 font-bold text-gray-900 text-xs min-w-[28px] text-center">
-                                                {variant.stock}
-                                              </span>
-                                              <button
-                                                type="button"
-                                                onClick={() => handleVariantStockChange(prod.id, variant.id, 1)}
-                                                className="px-2.5 py-1 text-gray-500 hover:bg-gray-100 font-bold text-xs cursor-pointer"
-                                              >
-                                                +
-                                              </button>
-                                            </div>
-                                          </td>
-                                          <td className="px-3 py-2 font-extrabold text-gray-900 text-xs">
-                                            ₱{variant.price.toFixed(2)}
-                                          </td>
-                                          {/* Status - Rectangular */}
-                                          <td className="px-3 py-2">
-                                            <span
-                                              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-2xs font-semibold ${
-                                                variant.stock === 0
-                                                  ? 'text-rose-600 bg-rose-50 border border-rose-100'
-                                                  : variant.lowStock
-                                                  ? 'text-amber-600 bg-amber-50 border border-amber-100'
-                                                  : 'text-emerald-600 bg-emerald-50 border border-emerald-100'
-                                              }`}
-                                            >
-                                              <span
-                                                className={`w-1.5 h-1.5 rounded-full ${
-                                                  variant.stock === 0
-                                                    ? 'bg-rose-500'
-                                                    : variant.lowStock
-                                                    ? 'bg-amber-500'
-                                                    : 'bg-emerald-500'
-                                                }`}
-                                              />
-                                              <span>{variant.status}</span>
-                                            </span>
-                                          </td>
-                                          <td className="px-3 py-2 text-2xs text-gray-400 font-medium">
-                                            {variant.lastUpdated}
-                                          </td>
-                                          <td className="px-3 py-2 text-right">
-                                            {/* Rule 41: staff view the inventory read-only. */}
-                                            {isStaff ? (
-                                              <span className="text-2xs text-gray-400">—</span>
-                                            ) : (
-                                            <div className="inline-flex items-center gap-1">
-                                              <button
-                                                type="button"
-                                                title={
-                                                  variant.available
-                                                    ? 'Disable this combination'
-                                                    : 'Enable this combination'
-                                                }
-                                                onClick={() =>
-                                                  updateVariant(prod.prodId, variant.prodvarId, {
-                                                    prodvar_disabled: !variant.available,
-                                                  })
-                                                }
-                                                className="px-2 py-1 rounded-md border border-gray-200 bg-white text-2xs font-semibold text-gray-600 hover:bg-gray-50 cursor-pointer"
-                                              >
-                                                {variant.available ? 'Disable' : 'Enable'}
-                                              </button>
-                                              <button
-                                                type="button"
-                                                title="Edit this combination"
-                                                onClick={() => openVariantEditor(prod, variant)}
-                                                className="px-2 py-1 rounded-md border border-gray-200 bg-white text-2xs font-semibold text-gray-600 hover:bg-gray-50 cursor-pointer"
-                                              >
-                                                Edit
-                                              </button>
-                                              <button
-                                                type="button"
-                                                title="Remove this combination"
-                                                disabled={prod.variants.filter((v) => v.available).length <= 1}
-                                                onClick={() => setPendingVariantRemoval({ prod, variant })}
-                                                className="p-1 rounded-md border border-gray-200 bg-white text-gray-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                                              >
-                                                ×
-                                              </button>
-                                            </div>
-                                            )}
-                                          </td>
-                                        </tr>
-                                      )
-                                    })}
-                                  </tbody>
-                                </table>
-
-                                {/* Batch Action Bar for variants (Photo 3) - Rectangular Elements */}
-                                {selectedVariantIds.length > 0 && (
-                                  <div className="p-3 bg-gray-50/90 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3 text-xs">
-                                    <div className="flex items-center gap-3">
-                                      <span className="font-bold text-gray-800">
-                                        {selectedVariantIds.length} variants selected
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={() => setSelectedVariantIds([])}
-                                        className="font-bold text-brand-orange hover:underline cursor-pointer"
-                                      >
-                                        Clear selection
-                                      </button>
-                                    </div>
-
-                                    <div className="flex items-center gap-2.5">
-                                      <span className="font-bold text-gray-700 flex items-center gap-1">
-                                        <span>Batch Adjust Stock</span>
-                                        <span className="text-gray-400 font-normal">ⓘ</span>
-                                      </span>
-
-                                      <select
-                                        value={batchActionType}
-                                        onChange={(e) => setBatchActionType(e.target.value)}
-                                        className="h-9 px-2.5 rounded-md border border-gray-200 bg-white text-xs font-medium text-gray-700 focus:outline-none focus:ring-0 focus:border-gray-300"
-                                      >
-                                        <option value="add">Add Stock (+)</option>
-                                        <option value="subtract">Reduce Stock (-)</option>
-                                        <option value="set">Set Stock (=)</option>
-                                      </select>
-
-                                      <input
-                                        type="number"
-                                        placeholder="e.g. 10"
-                                        value={batchQtyInput}
-                                        onChange={(e) => setBatchQtyInput(e.target.value)}
-                                        className="w-24 h-9 px-3 rounded-md border border-gray-200 bg-white text-xs placeholder-gray-400 focus:outline-none focus:ring-0 focus:border-gray-300"
-                                      />
-
-                                      <span className="text-gray-500 font-medium">Apply to:</span>
-                                      <select
-                                        className="h-9 px-2.5 rounded-md border border-gray-200 bg-white text-xs font-medium text-gray-700 focus:outline-none focus:ring-0 focus:border-gray-300"
-                                      >
-                                        <option>Selected ({selectedVariantIds.length})</option>
-                                      </select>
-
-                                      <button
-                                        type="button"
-                                        onClick={handleApplyBatchStock}
-                                        className="h-9 px-4 bg-brand-orange hover:bg-brand-orange-dark text-white font-semibold rounded-md text-xs transition-colors shadow-2xs cursor-pointer"
-                                      >
-                                        Apply
-                                      </button>
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-                        </tr>
-                      )}
                     </React.Fragment>
                   )
                 })}
@@ -2023,155 +1595,6 @@ export default function AdminInventory() {
         </Modal>
       )}
 
-      {/* FLOW-MANAGE_INV-05 / REQ-IM-01: edit the details of a product that is
-          already in the inventory. The variations themselves are edited on the
-          product detail page, one combination at a time - the bulk replace path
-          would retire every prodvar row and orphan the bags holding them. */}
-      {showEditProductModal && editTarget && (
-        <Modal
-          isOpen={showEditProductModal && !!editTarget}
-          onClose={() => {
-            setShowEditProductModal(false)
-            setEditTarget(null)
-          }}
-          title="Edit Product"
-          bodyClassName="modal-scroll"
-          footer={
-            <>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setShowEditProductModal(false)
-                  setEditTarget(null)
-                }}
-                className="px-3.5"
-              >
-                Cancel
-              </Button>
-              <Button variant="primary" type="submit" form="edit-product-form" className="px-3.5">
-                Save Changes
-              </Button>
-            </>
-          }
-        >
-          <form id="edit-product-form" onSubmit={handleUpdateProduct} className="space-y-2.5 text-xs">
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">Product Name</label>
-                <input
-                  type="text"
-                  required
-                  value={editName}
-                  onChange={(e) => {
-                    setEditName(e.target.value)
-                    setUpdateTouched((t) => ({ ...t, name: true }))
-                  }}
-                  onBlur={() => setUpdateTouched((t) => ({ ...t, name: true }))}
-                  aria-invalid={updateNameError ? 'true' : undefined}
-                  className={`w-full h-8 px-2.5 rounded-md border focus:ring-1 focus:ring-brand-orange ${updateNameError ? 'field-input--error border-[var(--tint-danger-solid)]' : 'border-slate-200'}`}
-                />
-                {updateNameError && (
-                  <p className="field-error" role="alert">{updateNameError}</p>
-                )}
-              </div>
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">Description</label>
-                <textarea
-                  rows={3}
-                  value={editDesc}
-                  onChange={(e) => setEditDesc(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-md border border-slate-200 focus:ring-1 focus:ring-brand-orange"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Category</label>
-                  <select
-                    value={editCategory}
-                    onChange={(e) => setEditCategory(e.target.value)}
-                    className="w-full h-8 px-2 rounded-md border border-slate-200 bg-white focus:ring-1 focus:ring-brand-orange cursor-pointer"
-                  >
-                    {editCategoryOptions.map((category) => (
-                      <option key={category} value={category}>{category}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Base Price (₱)</label>
-                  <input
-                    type="number"
-                    required
-                    min="0.01"
-                    step="0.01"
-                    value={editPrice}
-                    onChange={(e) => {
-                      setEditPrice(e.target.value)
-                      setUpdateTouched((t) => ({ ...t, price: true }))
-                    }}
-                    onBlur={() => setUpdateTouched((t) => ({ ...t, price: true }))}
-                    aria-invalid={updatePriceError ? 'true' : undefined}
-                    className={`w-full h-8 px-2.5 rounded-md border focus:ring-1 focus:ring-brand-orange ${updatePriceError ? 'field-input--error border-[var(--tint-danger-solid)]' : 'border-slate-200'}`}
-                  />
-                  {updatePriceError && (
-                    <p className="field-error" role="alert">{updatePriceError}</p>
-                  )}
-                </div>
-              </div>
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">Product Photo</label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    placeholder="/uploads/product/... or data URL"
-                    value={editPhoto}
-                    onChange={(e) => setEditPhoto(e.target.value)}
-                    className="flex-1 h-8 px-2.5 rounded-md border border-slate-200 focus:ring-1 focus:ring-brand-orange"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => editPhotoRef.current?.click()}
-                    className="h-8 px-2.5 rounded-md border border-slate-200 bg-white text-2xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
-                  >
-                    Upload
-                  </button>
-                  <input
-                    ref={editPhotoRef}
-                    type="file"
-                    accept={ACCEPTED_IMAGE_TYPES}
-                    className="hidden"
-                    onChange={handleEditPhotoChange}
-                  />
-                </div>
-                {editPhoto && (
-                  <img
-                    src={getImageUrl(editPhoto)}
-                    alt="Product preview"
-                    className="mt-2 h-16 w-16 rounded-md border border-slate-200 object-contain"
-                  />
-                )}
-              </div>
-              {/* REQ-IM-01: the input that was refused is never emptied, so the
-                  message keeps the context the admin needs to fix it. */}
-              <div className="flex items-center justify-between gap-2 rounded-md bg-slate-50 border border-slate-200 px-2.5 py-2">
-                <p className="text-2xs text-slate-500">
-                  Variations, stock levels and combination prices are edited one
-                  combination at a time, so the bag rows of customers holding
-                  them stay intact.
-                </p>
-                <Link
-                  to={`/admin/inventory/${editTarget.prodId ?? editTarget.id}`}
-                  onClick={() => setShowEditProductModal(false)}
-                  className="shrink-0 h-7 px-2.5 rounded-md border border-slate-200 bg-white text-2xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                >
-                  Manage variations
-                </Link>
-              </div>
-              {updateFormError && (
-                <p className="field-error" role="alert">{updateFormError}</p>
-              )}
-          </form>
-        </Modal>
-      )}
-
       <ConfirmModal
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
@@ -2183,149 +1606,6 @@ export default function AdminInventory() {
             : ''
         }
       />
-
-      {/* DOMAIN 16 - the two destructive steps this page used to run through
-          window.confirm, now on the same dialog as every other confirmation. */}
-      <ConfirmModal
-        isOpen={!!pendingVariantRemoval}
-        onClose={() => setPendingVariantRemoval(null)}
-        onConfirm={() => {
-          if (pendingVariantRemoval) {
-            removeVariant(pendingVariantRemoval.prod.prodId, pendingVariantRemoval.variant.prodvarId)
-          }
-          setPendingVariantRemoval(null)
-        }}
-        title="Remove combination"
-        message={
-          pendingVariantRemoval
-            ? `Remove "${pendingVariantRemoval.variant.label || pendingVariantRemoval.variant.name}" from ${pendingVariantRemoval.prod.name}?`
-            : ''
-        }
-        confirmText="Remove"
-      />
-
-      {/* FLOW-MANAGE_INV-01: one combination, edited on its own, so every other
-          prodvar row - and every bag and sales row hanging off it - is left
-          untouched. */}
-      {variantEditor && (
-        <Modal
-          isOpen={!!variantEditor}
-          onClose={() => setVariantEditor(null)}
-          title="Edit Combination"
-          subtitle={variantEditor.variant.label || variantEditor.variant.name}
-          bodyClassName="modal-scroll space-y-2.5 text-xs"
-          footer={
-            <>
-              <Button variant="secondary" onClick={() => setVariantEditor(null)} className="px-3.5">
-                Cancel
-              </Button>
-              <Button variant="primary" onClick={handleVariantEditorSave} className="px-3.5">
-                Save Changes
-              </Button>
-            </>
-          }
-        >
-              {Object.entries(variantEditor.variant.options || {}).length > 0 && (
-                <div className="flex flex-wrap gap-1">
-                  {Object.entries(variantEditor.variant.options).map(([axis, value]) => (
-                    <span
-                      key={`${axis}-${value}`}
-                      className="px-1.5 py-0.5 rounded bg-slate-100 text-2xs font-semibold text-slate-600"
-                    >
-                      {axis}: {value}
-                    </span>
-                  ))}
-                </div>
-              )}
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="field-label">Stock</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={variantDraft.stock}
-                    onChange={(e) => {
-                      setVariantDraft((draft) => ({ ...draft, stock: e.target.value }))
-                      setVariantTouched((t) => ({ ...t, stock: true }))
-                    }}
-                    onBlur={() => setVariantTouched((t) => ({ ...t, stock: true }))}
-                    aria-invalid={variantStockError ? 'true' : undefined}
-                    className="field-input"
-                  />
-                  {variantStockError && (
-                    <p className="field-error" role="alert">{variantStockError}</p>
-                  )}
-                </div>
-                <div>
-                  <label className="field-label">Add-on price (₱)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={variantDraft.markup}
-                    onChange={(e) => {
-                      setVariantDraft((draft) => ({ ...draft, markup: e.target.value }))
-                      setVariantTouched((t) => ({ ...t, markup: true }))
-                    }}
-                    onBlur={() => setVariantTouched((t) => ({ ...t, markup: true }))}
-                    aria-invalid={variantMarkupError ? 'true' : undefined}
-                    className="field-input"
-                  />
-                  {variantMarkupError && (
-                    <p className="field-error" role="alert">{variantMarkupError}</p>
-                  )}
-                </div>
-              </div>
-              <label className="flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 p-2.5 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={!!variantDraft.preorder}
-                  onChange={(e) =>
-                    setVariantDraft((draft) => ({ ...draft, preorder: e.target.checked }))
-                  }
-                  className="mt-0.5 rounded text-brand-orange focus:ring-0"
-                />
-                <span className="flex-1 min-w-0">
-                  <span className="block font-semibold text-slate-700">Pre-order</span>
-                  <span className="block text-2xs text-slate-500 mt-0.5">
-                    This combination is produced to order. It needs no stock on the shelf, and
-                    checkout cannot promise a delivery date for it.
-                  </span>
-                </span>
-              </label>
-              {variantFormError && (
-                <p className="field-error" role="alert">{variantFormError}</p>
-              )}
-              <div>
-                <label className="field-label">Image (optional)</label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    placeholder="/uploads/product/... or data URL"
-                    value={variantDraft.pic}
-                    onChange={(e) => setVariantDraft((draft) => ({ ...draft, pic: e.target.value }))}
-                    className="field-input flex-1"
-                  />
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setVariantEditor({ ...variantEditor, pickingPhoto: true })
-                      addVariationPhotoRef.current?.click()
-                    }}
-                  >
-                    Upload
-                  </Button>
-                </div>
-                {variantDraft.pic && (
-                  <img
-                    src={getImageUrl(variantDraft.pic)}
-                    alt="Combination preview"
-                    className="mt-2 h-14 w-14 rounded-md border border-slate-200 object-contain"
-                  />
-                )}
-              </div>
-        </Modal>
-      )}
       </div>
     </AdminLayout>
   )
