@@ -109,7 +109,7 @@ function FiltersModal({
       className="filter-products-modal"
       bodyClassName="filter-products-modal__body"
     >
-      <div className="flex max-h-[84vh] flex-col">
+      <div className="flex min-h-0 max-h-[84vh] flex-col">
         <header className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 pb-2.5 pt-4 sm:px-6 sm:pt-5">
           <div>
             <h2 className="text-xl font-bold leading-tight tracking-tight text-slate-900">Filter Products</h2>

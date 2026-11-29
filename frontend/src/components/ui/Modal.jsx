@@ -119,7 +119,7 @@ export default function Modal({
           </div>
         )}
 
-        <div className={`min-w-0 ${bodyClassName}`}>{children}</div>
+        <div className={`modal-body min-w-0 ${bodyClassName}`}>{children}</div>
 
         {footer && <div className="modal-footer">{footer}</div>}
       </div>
