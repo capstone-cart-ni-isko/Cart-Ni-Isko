@@ -27,6 +27,9 @@ import {
   buildOrderTypeMix,
 } from '../../services/dashboard.js'
 import SalesOverview from '../../components/admin/SalesOverview.jsx'
+import RangePicker from '../../components/admin/analytics/RangePicker.jsx'
+import { useAnalyticsRange } from '../../hooks/useAnalyticsRange.js'
+import { isoDay } from '../../services/salesReport.js'
 
 // SRS refresh cadence for staff analytics (REQ-SD-02)
 
@@ -58,36 +61,12 @@ function customerTrend(rows, range, custom = null) {
   }
 }
 
-/** ISO yyyy-mm-dd for a day offset from today (date inputs read this shape). */
-function isoDay(offsetDays) {
-  return new Date(Date.now() + offsetDays * 86400000).toISOString().slice(0, 10)
-}
-
-/** FLOW-ANALYTICS-06: the presets the date filter must offer. */
-const RANGE_PRESETS = [
-  { value: 'Today', label: 'Today' },
-  { value: 'Week', label: 'This Week' },
-  { value: 'Month', label: 'This Month' },
-  { value: 'Custom', label: 'Custom' },
-]
-
 export default function AdminAnalytics() {
   const navigate = useNavigate()
   const { orders: rawOrders = [], refreshOrders, products = [] } = useAdmin()
-  const [timeRange, setTimeRange] = useState('Week') // 'Today' | 'Week' | 'Month' | 'Custom'
-  const [customFrom, setCustomFrom] = useState(() => isoDay(-6))
-  const [customTo, setCustomTo] = useState(() => isoDay(0))
+  const period = useAnalyticsRange()
+  const { range: timeRange, customWindow } = period
 
-  // FLOW-ANALYTICS-06 / REQ-ANALYTICS-06: one window object that every filter,
-  // chart and export below reads, so the numbers a report carries always
-  // describe the range shown on screen.
-  const customWindow = useMemo(() => {
-    if (timeRange !== 'Custom' || !customFrom || !customTo) return null
-    const from = new Date(`${customFrom}T00:00:00`).getTime()
-    const to = new Date(`${customTo}T23:59:59`).getTime() + 1
-    if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return null
-    return { from, to, duration: to - from }
-  }, [timeRange, customFrom, customTo])
   const [snapshot, setSnapshot] = useState(null)
 
   const syncData = useCallback(() => {
@@ -170,10 +149,7 @@ export default function AdminAnalytics() {
   // FLOW-ANALYTICS-08 / REQ-ANALYTICS-06: the export carries the active date
   // range, every KPI on screen and all three breakdowns, so a downloaded file
   // always describes exactly what the dashboard is showing.
-  const rangeLabel =
-    timeRange === 'Custom' && customWindow
-      ? `Custom: ${customFrom} to ${customTo}`
-      : RANGE_PRESETS.find((preset) => preset.value === timeRange)?.label || timeRange
+  const rangeLabel = period.label
 
   const buildReport = () => ({
     meta: [
@@ -282,45 +258,7 @@ export default function AdminAnalytics() {
 
           {/* Date range — FLOW-ANALYTICS-06 presets plus a custom window */}
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-            <div className="flex bg-white p-1 rounded-xl border border-gray-200/80 shadow-2xs">
-              {RANGE_PRESETS.map((preset) => (
-                <button
-                  key={preset.value}
-                  type="button"
-                  onClick={() => setTimeRange(preset.value)}
-                  aria-pressed={timeRange === preset.value}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                    timeRange === preset.value
-                      ? 'bg-brand-orange text-white shadow-xs'
-                      : 'text-gray-600 hover:text-gray-900'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-
-            {timeRange === 'Custom' && (
-              <div className="flex items-center gap-1.5 bg-white px-2 py-1 rounded-xl border border-gray-200/80 shadow-2xs">
-                <input
-                  type="date"
-                  value={customFrom}
-                  max={customTo}
-                  onChange={(e) => setCustomFrom(e.target.value)}
-                  aria-label="Custom range start"
-                  className="text-xs font-bold text-gray-700 focus:outline-none"
-                />
-                <span className="text-xs text-gray-400">to</span>
-                <input
-                  type="date"
-                  value={customTo}
-                  min={customFrom}
-                  onChange={(e) => setCustomTo(e.target.value)}
-                  aria-label="Custom range end"
-                  className="text-xs font-bold text-gray-700 focus:outline-none"
-                />
-              </div>
-            )}
+            <RangePicker {...period} />
 
             {/* FLOW-ANALYTICS-08: export what is currently on screen */}
             <div className="flex items-center gap-1.5">
