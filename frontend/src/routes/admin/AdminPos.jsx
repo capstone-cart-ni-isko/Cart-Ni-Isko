@@ -1687,7 +1687,7 @@ export default function AdminPos() {
             </Button>
           }
         >
-          <QRScanner onScan={handleBarcodeScan} onError={setScanError} className="w-full aspect-video" />
+          <QRScanner onScan={handleBarcodeScan} onError={setScanError} className="w-full aspect-video" qrOnly={false} />
           {scanError && <p className="field-error">{scanError}</p>}
         </Modal>
       )}

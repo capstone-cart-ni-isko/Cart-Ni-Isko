@@ -11,8 +11,10 @@ import Button from './Button.jsx'
  *   onError: (error: string) => void - Callback when error occurs
  *   className: string - Additional CSS classes
  *   style: React.CSSProperties - Inline styles
+ *   qrOnly: boolean - Only look for QR codes (faster). Pass false where
+ *           barcodes must be read too.
  */
-export default function QRScanner({ onScan, onError, className = 'aspect-video', style }) {
+export default function QRScanner({ onScan, onError, className = 'aspect-video', style, qrOnly = true }) {
   const scannerRef = useRef(null)
   // html5-qrcode addresses its mount point by element id, not by DOM node.
   const [elementId] = useState(() => `qr-reader-${Math.random().toString(36).slice(2, 9)}`)
@@ -26,25 +28,41 @@ export default function QRScanner({ onScan, onError, className = 'aspect-video',
   // only rendered again on the next paint, so the restart waits for it.
   const [pendingStart, setPendingStart] = useState(false)
   const [manualCode, setManualCode] = useState('')
+  // A front camera or laptop webcam is previewed like a mirror. A rear camera
+  // is not: mirroring it would move the picture against the user's hand.
+  const [mirrored, setMirrored] = useState(false)
+  const [detected, setDetected] = useState(false)
+  const detectedTimer = useRef(null)
   const scannerInstance = useRef(null)
-  const lastScannedCode = useRef(null)
-  const scanCooldown = useRef(false)
+  // The last code read, and when the camera last saw it.
+  const lastSeen = useRef({ code: null, at: 0 })
+
+  // The camera keeps the callback it was started with, so the latest onScan is
+  // read through a ref. Otherwise the parent's "busy" checks see stale state.
+  const onScanRef = useRef(onScan)
+  useEffect(() => {
+    onScanRef.current = onScan
+  })
+
+  const reportCode = useCallback((code) => {
+    setDetected(true)
+    clearTimeout(detectedTimer.current)
+    detectedTimer.current = setTimeout(() => setDetected(false), 1500)
+    navigator.vibrate?.(120)
+    onScanRef.current?.(code)
+  }, [])
 
   const handleScanSuccess = useCallback((decodedText) => {
-    // Prevent duplicate scans within 2 seconds
-    if (scanCooldown.current || lastScannedCode.current === decodedText) return
-    
-    lastScannedCode.current = decodedText
-    scanCooldown.current = true
-    
-    onScan?.(decodedText)
-    
-    // Reset cooldown after 2 seconds
-    setTimeout(() => {
-      scanCooldown.current = false
-      lastScannedCode.current = null
-    }, 2000)
-  }, [onScan])
+    // A code is reported once. It counts again only after it has been out of
+    // view for a few seconds, so a code held still is not sent repeatedly.
+    const now = Date.now()
+    const { code, at } = lastSeen.current
+    lastSeen.current = { code: decodedText, at: now }
+    if (code === decodedText && now - at < 3000) return
+    reportCode(decodedText)
+  }, [reportCode])
+
+  useEffect(() => () => clearTimeout(detectedTimer.current), [])
 
   const handleScanFailure = useCallback((error) => {
     // html5-qrcode calls this frequently for failed scans - ignore
@@ -59,17 +77,20 @@ export default function QRScanner({ onScan, onError, className = 'aspect-video',
 
     let instance = null
     try {
-      const { Html5Qrcode } = await import('html5-qrcode')
+      const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode')
       // Unmounted (or already started elsewhere) while the module loaded.
       if (scannerInstance.current || !scannerRef.current) return
 
-      instance = new Html5Qrcode(elementId)
+      instance = new Html5Qrcode(
+        elementId,
+        qrOnly ? { formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE] } : undefined
+      )
       scannerInstance.current = instance
 
       await instance.start(
         { facingMode: 'environment' },
         {
-          fps: 10,
+          fps: 15,
           qrbox: (width, height) => {
             const edge = Math.floor(Math.min(width, height) * 0.7)
             return { width: edge, height: edge }
@@ -86,6 +107,9 @@ export default function QRScanner({ onScan, onError, className = 'aspect-video',
         try { instance.clear() } catch { /* nothing to clear */ }
         return
       }
+      let facing = ''
+      try { facing = instance.getRunningTrackSettings()?.facingMode || '' } catch { /* not reported */ }
+      setMirrored(facing !== 'environment')
       setIsScanning(true)
       setHasPermission(true)
     } catch (err) {
@@ -104,7 +128,7 @@ export default function QRScanner({ onScan, onError, className = 'aspect-video',
       }
       setIsScanning(false)
     }
-  }, [elementId, handleScanSuccess, handleScanFailure, onError])
+  }, [elementId, handleScanSuccess, handleScanFailure, onError, qrOnly])
 
   const stopScanner = useCallback(async () => {
     const instance = scannerInstance.current
@@ -181,7 +205,8 @@ export default function QRScanner({ onScan, onError, className = 'aspect-video',
     e.preventDefault()
     const value = manualCode.trim()
     if (!value) return
-    handleScanSuccess(value)
+    // Typed on purpose, so it is sent even if it was just scanned.
+    reportCode(value)
     setManualCode('')
   }
 
@@ -218,31 +243,34 @@ export default function QRScanner({ onScan, onError, className = 'aspect-video',
 
   return (
     <div className="w-full">
-    <div className={`relative w-full bg-[var(--surface-4)] rounded-xl overflow-hidden ${className}`} style={style}>
-      <div id={elementId} ref={scannerRef} className="w-full h-full [&_video]:w-full [&_video]:h-full [&_video]:object-cover" />
+    {/* While the camera runs, the stage takes the video's own shape. The video
+        must not be cropped or stretched: html5-qrcode assumes it is shown whole
+        when it picks the area to decode, and misreads a cropped one. */}
+    <div
+      className={`relative w-full bg-[var(--surface-4)] rounded-xl overflow-hidden ${
+        isScanning ? className.replace(/\baspect-\S+/g, '') : className
+      }`}
+      style={style}
+    >
+      <div
+        id={elementId}
+        ref={scannerRef}
+        className={`w-full [&_video]:block ${isScanning ? '' : 'h-full'} ${mirrored ? '[&_video]:-scale-x-100' : ''}`}
+      />
       
-      {/* Scanning overlay */}
-      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-        {/* Corner brackets */}
-        <div className="relative w-3/4 aspect-square max-w-[280px] max-h-[280px]">
-          <div className="absolute -top-2 -left-2 w-8 h-8 border-t-4 border-l-4 border-brand-orange rounded-tl-lg" />
-          <div className="absolute -top-2 -right-2 w-8 h-8 border-t-4 border-r-4 border-brand-orange rounded-tr-lg" />
-          <div className="absolute -bottom-2 -left-2 w-8 h-8 border-b-4 border-l-4 border-brand-orange rounded-bl-lg" />
-          <div className="absolute -bottom-2 -right-2 w-8 h-8 border-b-4 border-r-4 border-brand-orange rounded-br-lg" />
-          
-          {/* Center line animation */}
-          <div className="absolute left-1/2 top-2 -translate-x-1/2 w-px h-3/4 bg-brand-orange/50 animate-pulse" />
-        </div>
-        
-        <div className="mt-5 px-3 py-2 rounded-2xl bg-black/50 backdrop-blur-sm text-center">
-          <p className="text-white text-sm font-semibold leading-tight">
-            Position QR code within the frame
-          </p>
-          <p className="text-white/70 text-xs mt-0.5">
-            Scanner detects automatically
+      {/* Lock-in: shown the instant a code is read, before the server answers.
+          The aiming frame itself is drawn by html5-qrcode and marks exactly the
+          area being decoded, so no second guide is laid over it. */}
+      {detected && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none border-4 border-emerald-400 rounded-xl bg-emerald-500/20">
+          <p className="flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-600 text-white text-sm font-bold shadow-lg">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className="w-4 h-4" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            Code detected
           </p>
         </div>
-      </div>
+      )}
 
       {/* Loading state - only while the camera is genuinely starting up */}
       {!isScanning && hasPermission !== false && !manuallyStopped && !cameraError && (
@@ -255,6 +283,10 @@ export default function QRScanner({ onScan, onError, className = 'aspect-video',
       )}
 
     </div>
+
+      <p className="mt-2 text-center text-xs text-[var(--muted)]" role="status">
+        {detected ? 'Code detected' : 'Position the QR code within the frame. It is detected automatically.'}
+      </p>
 
       {/* Start / Stop control plus the manual code fallback - a phone camera
           cannot always focus, so the code can be typed in instead. */}
