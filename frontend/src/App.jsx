@@ -57,6 +57,7 @@ const AdminDelivery = lazy(() => import('./routes/admin/AdminDelivery.jsx'))
 const AdminAnalytics = lazy(() => import('./routes/admin/AdminAnalytics.jsx'))
 const AnalyticsCategories = lazy(() => import('./routes/admin/AnalyticsCategories.jsx'))
 const AnalyticsCategory = lazy(() => import('./routes/admin/AnalyticsCategory.jsx'))
+const AnalyticsProducts = lazy(() => import('./routes/admin/AnalyticsProducts.jsx'))
 const AdminStoreCustomization = lazy(() => import('./routes/admin/AdminStoreCustomization.jsx'))
 const AdminSchedule = lazy(() => import('./routes/admin/AdminSchedule.jsx'))
 const AdminReviews = lazy(() => import('./routes/admin/AdminReviews.jsx'))
@@ -243,6 +244,7 @@ function App() {
                     <Route path="/admin/analytics" element={<AdminAnalytics />} />
                     <Route path="/admin/analytics/categories" element={<AnalyticsCategories />} />
                     <Route path="/admin/analytics/categories/:category" element={<AnalyticsCategory />} />
+                    <Route path="/admin/analytics/products" element={<AnalyticsProducts />} />
                   </Route>
                   {/* Rule 40 / FLOW-EMP_SET-06 — store-wide customization is
                       store-management territory: both Admin and Super Admin
