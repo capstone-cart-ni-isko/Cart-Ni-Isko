@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "test": "node scripts/check-product-fallback.mjs",
+    "test": "node scripts/check-product-fallback.mjs && node scripts/check-sales-report.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
