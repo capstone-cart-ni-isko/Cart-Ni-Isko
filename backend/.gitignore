@@ -21,3 +21,9 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# One-off dev/debug scripts and CLI output dumps
+/check_*.php
+/investigate_*.php
+/*_tmp.php
+/sup_*.txt

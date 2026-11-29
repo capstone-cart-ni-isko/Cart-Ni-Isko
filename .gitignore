@@ -147,3 +147,14 @@ vite.config.ts.timestamp-*
 
 # Local database backups (contain credentials/hashes)
 backups/
+
+# Vite PWA dev service worker output (regenerated; dev SW is disabled anyway)
+dev-dist/
+
+# Local SQLite databases
+*.sqlite
+*.sqlite3
+*.db
+
+# Empty root .vscode won't be caught by frontend/.gitignore's .vscode/* rule
+/.vscode/
