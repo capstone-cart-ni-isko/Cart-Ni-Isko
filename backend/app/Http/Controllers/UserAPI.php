@@ -1071,6 +1071,9 @@ class UserAPI extends Controller
             $order,
             $payload['pay_ref'] ?? $order->pay_reference
         );
+        if ($order->pickup) {
+            $payload += OrdersAPI::pickupSlotState($order->pickup);
+        }
 
         $appointment = $order->pickup?->appointment ?? null;
         if ($appointment) {

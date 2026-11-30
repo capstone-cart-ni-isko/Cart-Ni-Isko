@@ -134,3 +134,12 @@ export function shouldGenerateNotification(status) {
   const exempt = ['TO CLAIM', 'TO RECEIVE']
   return !exempt.includes(status)
 }
+
+/**
+ * POST /orders/pickup-slot - book, rebook or change the pickup slot of one of
+ * the customer's own orders. Answers with the updated order.
+ */
+export async function bookPickupSlot(ordId, appointStart) {
+  const res = await apiPost('/orders/pickup-slot', { ord_id: ordId, appoint_start: appointStart })
+  return res?.data || null
+}

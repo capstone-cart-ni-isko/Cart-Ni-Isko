@@ -249,6 +249,16 @@ class SystemSettings
         return null;
     }
 
+    /**
+     * New orders and bookings are paused: the store is set to closed
+     * ("Store Status") or online orders are switched off.
+     */
+    public static function ordersPaused(): bool
+    {
+        return (bool) self::get('maintenance_mode', false)
+            || self::get('accept_online_orders', true) === false;
+    }
+
     /** The configured closed days, normalised and sorted by date. */
     public static function closedDates(): array
     {

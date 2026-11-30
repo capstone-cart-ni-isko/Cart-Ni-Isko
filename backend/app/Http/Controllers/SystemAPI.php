@@ -207,6 +207,27 @@ class SystemAPI extends Controller
             return null;
         }
 
+        if (isset($system['closed_dates']) && is_array($system['closed_dates'])) {
+            $already = array_column(SystemSettings::closedDates(), 'date');
+            foreach ($system['closed_dates'] as $row) {
+                $date = is_array($row) ? (string) ($row['date'] ?? '') : (string) $row;
+                if ($date === '' || in_array($date, $already, true)) continue;
+                $booked = \App\Models\Visit::whereNull('appoint_closed')
+                    ->where('appoint_status', 'upcoming')
+                    ->whereDate('appoint_start', $date)
+                    ->count();
+                if ($booked > 0) {
+                    return response()->json([
+                        'success' => false,
+                        'code'    => 'DAY_HAS_BOOKINGS',
+                        'message' => $date . ' has ' . $booked . ' booking' . ($booked === 1 ? '' : 's')
+                            . '. Use "Close day & move bookings" in Appointments to move them first.',
+                        'data'    => ['date' => $date, 'bookings' => $booked],
+                    ], 409);
+                }
+            }
+        }
+
         foreach ($system as $key => $value) {
             $problem = SystemSettings::invalid((string) $key, $value);
             if ($problem !== null) {

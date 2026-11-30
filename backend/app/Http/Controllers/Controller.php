@@ -262,6 +262,11 @@ abstract class Controller
             $start = $appointment->appoint_start;
             $end = $appointment->appoint_end ?? $start->copy()->addMinutes($slotMinutes);
 
+            // A day nobody is scheduled on yet has no roster to fall short of:
+            // its bookings were made before shifts were set, so they are left
+            // alone until the day is actually scheduled.
+            if (! $start->isSameDay(now()) && ! Schedule::hasRosterFor($start)) continue;
+
             $inStore   = (new AppointmentsAPI())->rosterHeadcount($start, $end);
             $minStaff  = 1;
 

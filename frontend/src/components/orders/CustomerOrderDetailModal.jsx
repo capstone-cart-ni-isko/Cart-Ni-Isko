@@ -21,7 +21,7 @@ import { parseDate, paymentSummary } from '../../services/dashboard.js'
 import { QrScanModal } from '../ui/QRScanner.jsx'
 import DigitalReceipt from '../ui/DigitalReceipt.jsx'
 import LoadingSpinner from '../ui/LoadingSpinner.jsx'
-import AppointmentForm from '../appointment/AppointmentForm.jsx'
+import PickupSlotAction from './PickupSlotAction.jsx'
 import StoreLocationModal, { PickupLocationBox } from './StoreLocationModal.jsx'
 import { STORE_PICKUP_LABEL } from '../../data/storeLocation.js'
 import { useToast } from '../../hooks/useToast.js'
@@ -121,7 +121,6 @@ export default function CustomerOrderDetailModal({
   const [busy, setBusy] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [scanMode, setScanMode] = useState(null)
-  const [isRescheduling, setIsRescheduling] = useState(false)
 
   const orderId = initialOrder?.id ?? initialOrder?.ord_id
 
@@ -386,8 +385,6 @@ export default function CustomerOrderDetailModal({
   }
   const courier = isDelivery ? effectiveRaw?.courier || null : null
   const courierTrackUrl = courier?.share_url || effectiveRaw?.deliver_share_link || null
-  const appointId = effectiveRaw?.appoint_id || effectiveRaw?.appointment?.appoint_id || null
-  const canReschedulePickup = !isDelivery && Boolean(appointId) && !['CLAIMED', 'RECEIVED', 'CANCELLED', 'RETURNED'].includes(status)
 
   if (!isOpen || !order) return null
 
@@ -734,24 +731,19 @@ export default function CustomerOrderDetailModal({
 
             {/* The fulfilment method is fixed once the order is placed: there is
                 no switching between pickup and delivery afterwards. */}
-            {/* FLOW-MANAGE_BOOKED-04: Allow customer to reschedule claiming of pickup orders */}
-            {canReschedulePickup && (
-              <div className="pt-2 border-t border-[var(--line)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <span className="text-xs text-[var(--muted)]">Need a different pickup time?</span>
-                <button
-                  type="button"
-                  onClick={() => setIsRescheduling(true)}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-brand-orange/40 bg-brand-orange/10 text-brand-orange hover:bg-brand-orange/20 font-semibold text-xs transition-colors cursor-pointer w-full sm:w-auto"
-                >
-                  <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                    <line x1="16" y1="2" x2="16" y2="6" />
-                    <line x1="8" y1="2" x2="8" y2="6" />
-                    <line x1="3" y1="10" x2="21" y2="10" />
-                  </svg>
-                  <span>Reschedule Pickup</span>
-                </button>
-              </div>
+            {/* FLOW-MANAGE_BOOKED-04: choose, rebook or change the pickup slot
+                from the order (a ready pre-order, a missed pickup, or an
+                upcoming slot). */}
+            {!isDelivery && (
+              <PickupSlotAction
+                orderId={orderId}
+                raw={effectiveRaw}
+                status={status}
+                onBooked={() => {
+                  loadDetails()
+                  onOrderUpdated?.()
+                }}
+              />
             )}
 
             {courier && (courierTrackUrl || courier.order_id || courier.status) && (
@@ -1062,36 +1054,6 @@ export default function CustomerOrderDetailModal({
         cancelText="Keep order"
       />
 
-      {/* Reschedule Pickup Modal (FLOW-MANAGE_BOOKED-04) */}
-      {isRescheduling && (
-        <Modal
-          isOpen={isRescheduling}
-          onClose={() => setIsRescheduling(false)}
-          title={`Reschedule Pickup · Order #${orderId}`}
-          subtitle="Select a new available pickup slot for your order"
-          size="wide"
-        >
-          <div className="p-1">
-            <AppointmentForm
-              type="PICKUP"
-              custId={currentUser?.cust_id ?? currentUser?.id}
-              reschedule={{
-                id: appointId,
-                type: 'PICKUP',
-                dateISO: effectiveRaw?.appoint_start ? String(effectiveRaw.appoint_start).slice(0, 10) : '',
-              }}
-              title="Pick a new claim slot"
-              onSuccess={() => {
-                setIsRescheduling(false)
-                showToast('Pickup appointment rescheduled successfully.', 'success')
-                loadDetails()
-                onOrderUpdated?.()
-              }}
-              onCancel={() => setIsRescheduling(false)}
-            />
-          </div>
-        </Modal>
-      )}
 
     </Modal>
   )

@@ -411,8 +411,8 @@ export default function AdminSettings() {
       setSettings((prev) => ({ ...prev, ...payload }))
       setHasUnsavedChanges(false)
       showToast('Settings saved successfully!', 'success')
-    } catch {
-      showToast('Failed to save settings.', 'error')
+    } catch (err) {
+      showToast(err?.message || 'Failed to save settings.', 'error')
     } finally {
       setIsSaving(false)
     }

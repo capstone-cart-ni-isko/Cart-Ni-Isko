@@ -12,9 +12,9 @@ use Illuminate\Support\Collection;
  *
  * A slot's headcount only counts the employees whose duty block spans it, so a
  * day with one officer in the morning and two in the afternoon reports a
- * different number for each block. When the shop has not rostered the day at
- * all, the day-wide in-store count answers for every slot instead, so booking
- * still works before anyone builds a roster.
+ * different number for each block. Scheduled shifts are the only basis for
+ * future days: a future day with no shifts has nobody on duty. Only today,
+ * when nothing is scheduled, falls back to the employees clocked in right now.
  */
 class DayRoster
 {
@@ -28,16 +28,15 @@ class DayRoster
     public static function for(Carbon $day): self
     {
         return new self(
-            Schedule::rosterFor($day),
+            Schedule::scheduledFor($day),
             Schedule::hasRosterFor($day),
-            Schedule::availableEmployeeIds()->count(),
+            $day->isSameDay(now()) ? Schedule::availableEmployeeIds()->count() : 0,
         );
     }
 
     /** How many in-store employees cover this block of the calendar. */
     public function headcount(Carbon $start, Carbon $end): int
     {
-        if ($this->dayWide === 0) return 0;
         if (! $this->rostered) return $this->dayWide;
 
         return $this->blocks

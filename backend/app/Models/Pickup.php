@@ -15,11 +15,13 @@ class Pickup extends Model
         'pay_id',
         'pickup_created',
         'pickup_completed',
+        'pickup_rebooks',
     ];
 
     protected $casts = [
         'pickup_created'   => 'datetime',
         'pickup_completed' => 'datetime',
+        'pickup_rebooks'   => 'integer',
     ];
 
     public function order()

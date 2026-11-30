@@ -35,6 +35,7 @@ import { canReviewOrder } from '../services/reviews.js'
 import { appointmentStatusLabel } from '../services/appointments.js'
 import { variationParts } from '../utils/variation.js'
 import StoreLocationModal, { PickupLocationBox } from '../components/orders/StoreLocationModal.jsx'
+import PickupSlotAction from '../components/orders/PickupSlotAction.jsx'
 import { STORE_PICKUP_LABEL } from '../data/storeLocation.js'
 
 const RECEIVING = ['TO CLAIM', 'IN TRANSIT', 'TO RECEIVE']
@@ -584,6 +585,14 @@ function OrderDetail() {
               </div>
             </PickupLocationBox>
             <StoreLocationModal isOpen={mapOpen} onClose={() => setMapOpen(false)} />
+            {!isDelivery && (
+              <PickupSlotAction
+                orderId={order.raw?.ord_id ?? order.id}
+                raw={order.raw}
+                status={order.status}
+                onBooked={() => setReloadTick((n) => n + 1)}
+              />
+            )}
 
             {/* Live dispatch stamps: appoint_start/appoint_end for pickup,
                 deliver_expect (ETA) / deliver_end (claim time) for delivery. */}

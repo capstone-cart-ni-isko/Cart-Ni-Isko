@@ -10,6 +10,7 @@ import {
   closeAppointment,
   bulkReschedule,
   SLOT_RULES,
+  appointmentStatusLabel,
 } from '../../services/appointments.js'
 import Modal from '../../components/ui/Modal.jsx'
 import Button from '../../components/ui/Button.jsx'
@@ -286,9 +287,11 @@ export default function AdminAppointments() {
     viewingBooking?.cust_givname,
     viewingBooking?.cust_surname,
   ].filter(Boolean).join(' ') || viewingBooking?.customer_name || viewingBooking?.cust_name
-  const viewingStatus = viewingBooking?.appoint_closed
+  const viewingStatus = viewingBooking?.appoint_status
+    ? appointmentStatusLabel(viewingBooking.appoint_status)
+    : viewingBooking?.appoint_closed
     ? 'Closed'
-    : viewingBooking?.appoint_status || 'Upcoming'
+    : 'Upcoming'
 
   const openSuspend = () => {
     setSuspendReason('')

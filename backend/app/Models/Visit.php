@@ -4,6 +4,16 @@ use Illuminate\Database\Eloquent\Model;
 
 class Visit extends Model
 {
+    protected static function booted(): void
+    {
+        static::updating(function (Visit $visit) {
+            $old = $visit->getOriginal('appoint_qr');
+            if ($visit->isDirty('appoint_qr') && $old && $visit->appoint_qr && $visit->appoint_qr !== $old) {
+                \App\Support\ReplacedQr::remember($old);
+            }
+        });
+    }
+
     protected $table = 'appointments';
     protected $primaryKey = 'appoint_id';
     public $timestamps = false;

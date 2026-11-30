@@ -147,7 +147,7 @@ export default function AppointmentCard({ appointment, onView, onCancel, onShowQ
             title={
               status === 'upcoming'
                 ? 'This slot can no longer be cancelled.'
-                : `${status === 'done' ? 'Completed' : status === 'cancelled' ? 'Cancelled' : 'No-show'} appointments cannot be cancelled.`
+                : `${status === 'done' ? 'Completed' : status === 'cancelled' ? 'Cancelled' : 'No Show'} appointments cannot be cancelled.`
             }
             className="flex-1 h-10 rounded-xl bg-slate-100 text-slate-400 text-sm font-semibold flex items-center justify-center cursor-not-allowed"
           >

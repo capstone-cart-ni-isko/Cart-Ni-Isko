@@ -22,7 +22,7 @@ export async function fetchAppointments(params = {}) {
 export function appointmentStatusLabel(status) {
   const normalized = String(status || '').trim().toLowerCase().replace(/[\s_-]+/g, ' ')
   if (['done', 'complete', 'completed', 'claimed', 'closed'].includes(normalized)) return 'Complete'
-  if (['absent', 'no show'].includes(normalized)) return 'No-show'
+  if (['absent', 'no show'].includes(normalized)) return 'No Show'
   if (['cancelled', 'canceled'].includes(normalized)) return 'Cancelled'
   if (['upcoming', 'open'].includes(normalized)) return 'Upcoming'
   return status || '—'

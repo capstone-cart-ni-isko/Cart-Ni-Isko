@@ -496,6 +496,23 @@ class Schedule extends Model
         }
     }
 
+    /**
+     * The day's live duty blocks, for every active employee (not deleted or
+     * disabled). Unlike rosterFor() this does not require the employee to be
+     * clocked in now, so a shift next week counts.
+     */
+    public static function scheduledFor(\Carbon\Carbon $day): \Illuminate\Support\Collection
+    {
+        try {
+            return static::whereDate('sched_time_start', $day->toDateString())
+                ->whereNull('sched_disabled')
+                ->whereIn('emp_id', static::activeEmployeeQuery()->pluck('emp_id'))
+                ->get();
+        } catch (\Throwable $e) {
+            return new \Illuminate\Support\Collection();
+        }
+    }
+
     public static function hasRosterFor(\Carbon\Carbon $day): bool
     {
         try {

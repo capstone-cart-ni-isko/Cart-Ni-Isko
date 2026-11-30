@@ -302,7 +302,9 @@ function CheckoutPlaceholder() {
 
   /* REQ-CHECKOUT-04: every field validates as the customer types. */
   const errors = {}
-  if (dispatchType === 'pickup') {
+  // A pre-order is not ready yet: its pickup slot is chosen from the order
+  // once the store marks it ready, so checkout does not ask for one.
+  if (dispatchType === 'pickup' && !orderHasPreorder) {
     if (!slot?.appoint_start) errors.slot = 'Book a pickup slot to continue.'
   }
   // FLOW-CHECKOUT-07: delivery needs a saved address to quote and ship to.
@@ -986,7 +988,9 @@ function CheckoutPlaceholder() {
                   </p>
                   <p className="text-sm text-gray-500 mt-0.5">
                     {dispatchType === 'pickup'
-                      ? 'Pick up at the BU Student Union Center (BU-SUC), 1st Floor — choose a claim slot below.'
+                      ? orderHasPreorder
+                        ? 'Pick up at the BU Student Union Center (BU-SUC), 1st Floor.'
+                        : 'Pick up at the BU Student Union Center (BU-SUC), 1st Floor — choose a claim slot below.'
                       : 'Courier delivery to your chosen address.'}
                   </p>
                 </div>
@@ -994,7 +998,13 @@ function CheckoutPlaceholder() {
 
               {/* FLOW-CHECKOUT-04/05: pickup slot comes from /book and is only
                   held here until the order (and appointment) are created. */}
-              {dispatchType === 'pickup' && (
+              {dispatchType === 'pickup' && orderHasPreorder && (
+                <p className="mt-4 p-3.5 rounded-xl border border-orange-200 bg-orange-50/70 text-xs text-slate-700 leading-relaxed">
+                  Your order has a pre-order item, so you will choose your pickup slot once the order is ready.
+                  We will notify you when it is time to book.
+                </p>
+              )}
+              {dispatchType === 'pickup' && !orderHasPreorder && (
                 <div className="space-y-2 pt-4">
                   {slot ? (
                     <div className="p-3.5 rounded-xl border border-orange-200 bg-orange-50/70 flex items-center justify-between gap-3">

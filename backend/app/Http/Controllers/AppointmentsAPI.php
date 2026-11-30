@@ -6,6 +6,7 @@ use App\Models\Visit;
 use App\Models\CustNotif;
 use App\Models\Customer;
 use App\Models\Employee;
+use App\Models\Pickup;
 use App\Models\Schedule;
 use App\Support\DayRoster;
 use App\Support\SystemSettings;
@@ -21,6 +22,9 @@ class AppointmentsAPI extends Controller
         public const openMinutes = 8 * 60;
         // The store closes at 5:00 PM: no slot may end after that.
         public const closeMinutes = 17 * 60;
+
+        // Shown on a slot no scheduled shift covers.
+        public const noStaffReason = 'No staff on duty at this time';
 
         /**
          * GET /appoint/closed-dates - the days the store takes no bookings,
@@ -180,6 +184,9 @@ class AppointmentsAPI extends Controller
             for ($i = 0; $i < ($roll ? 14 : 1); $i++) {
                 $candidateDay = $day->copy()->addDays($i)->startOfDay();
                 if (SystemSettings::closedReason($candidateDay) !== null) continue;
+                // Nobody scheduled that day: no slot can be free, skip it whole.
+                if (! $candidateDay->isSameDay(now()) && ! Schedule::hasRosterFor($candidateDay)) continue;
+                $roster = $this->rosterFor($candidateDay);
 
                 $minutes = [];
                 if ($minuteOfDay >= self::openMinutes && $minuteOfDay + $duration <= self::closeMinutes) {
@@ -192,7 +199,7 @@ class AppointmentsAPI extends Controller
                 foreach ($minutes as $m) {
                     $start = $candidateDay->copy()->addMinutes($m);
                     if ($start->lte(now())) continue;
-                    $state = $this->slotState($type, $start, $start->copy()->addMinutes($duration), $excludeId);
+                    $state = $this->slotState($type, $start, $start->copy()->addMinutes($duration), $excludeId, $roster);
                     if ($state['available']) {
                         return $start;
                     }
@@ -343,14 +350,14 @@ class AppointmentsAPI extends Controller
                         $mine = $custId !== null && $rows->contains('cust_id', $custId);
 
                         $inStore = $roster ? $roster->headcount($start, $end) : null;
-
+                        $capacity = $inStore !== null ? $capacities[$type] * $inStore : $capacities[$type];
                         $reason = null;
                         if ($closedReason !== null) {
                             $reason = 'The store is closed on this day (' . $closedReason . ').';
-                        } elseif ($booked >= $capacities[$type]) {
-                            $reason = 'Slot fully booked';
                         } elseif ($inStore !== null && $inStore < $minStaff[$type]) {
-                            $reason = 'Not enough in-store employees available (minimum ' . $minStaff[$type] . ' required)';
+                            $reason = self::noStaffReason;
+                        } elseif ($booked >= $capacity) {
+                            $reason = 'Slot fully booked';
                         }
 
                         $slots[] = [
@@ -358,7 +365,7 @@ class AppointmentsAPI extends Controller
                             'end'       => $end->format('Y-m-d H:i'),
                             'type'      => $type,
                             'booked'    => $custId !== null && ! $mine ? 0 : $booked,
-                            'capacity'  => $capacities[$type],
+                            'capacity'  => $capacity,
                             'in_store'  => $inStore,
                             'available' => $reason === null,
                             'reason'    => $reason,
@@ -391,6 +398,12 @@ class AppointmentsAPI extends Controller
         {
             if (! $json->filled('appoint_date') && $json->filled('appoint_start')) {
                 $json->merge(['appoint_date' => $json->input('appoint_start')]);
+            }
+
+            // The online-orders switch is off: no new bookings. Slots of orders
+            // already placed are still booked from the order itself.
+            if (SystemSettings::ordersPaused()) {
+                return response()->json(['success' => false, 'code' => 'ORDERS_PAUSED', 'message' => 'Online orders are paused right now. Please try again later.'], 503);
             }
 
             $validator = (new DatabaseAPI())->createAppointment($json);
@@ -463,6 +476,26 @@ class AppointmentsAPI extends Controller
                     $custId = (int) $json->input('cust_id');
                 }
 
+                // One open booking of each kind per customer: one upcoming store
+                // visit, and one pickup slot that is not tied to an order (order
+                // pickups are limited to one slot by the order itself).
+                $open = Visit::where('cust_id', $custId)
+                    ->where('appoint_type', $type)
+                    ->whereNull('appoint_closed')
+                    ->where('appoint_status', 'upcoming')
+                    ->where('appoint_end', '>', now());
+                if ($type === 'CLAIM') {
+                    $open->whereNotIn('appoint_id', Pickup::whereNotNull('appoint_id')->select('appoint_id'));
+                }
+                if ($open->exists()) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => $type === 'VISIT'
+                            ? 'You already have an upcoming store visit. Finish or cancel it before booking another.'
+                            : 'You already have an upcoming pickup slot. Finish or cancel it before booking another.',
+                    ], 409);
+                }
+
                 $gate = $this->otpGate($json, 'appointment');
                 if ($gate) return $gate;
 
@@ -472,6 +505,23 @@ class AppointmentsAPI extends Controller
                         DB::select('select pg_advisory_xact_lock(?)', [$lockId]);
                     }
 
+                    if (DB::getDriverName() === 'pgsql') {
+                        // Per-customer key, far above the YmdHi slot keys.
+                        DB::select('select pg_advisory_xact_lock(?)', [1000000000000000 + (int) $custId]);
+                    }
+                    $openNow = Visit::where('cust_id', $custId)
+                        ->where('appoint_type', $type)
+                        ->whereNull('appoint_closed')
+                        ->where('appoint_status', 'upcoming')
+                        ->where('appoint_end', '>', now());
+                    if ($type === 'CLAIM') {
+                        $openNow->whereNotIn('appoint_id', Pickup::whereNotNull('appoint_id')->select('appoint_id'));
+                    }
+                    if ($openNow->exists()) {
+                        throw new \RuntimeException($type === 'VISIT'
+                            ? 'You already have an upcoming store visit. Finish or cancel it before booking another.'
+                            : 'You already have an upcoming pickup slot. Finish or cancel it before booking another.');
+                    }
                     $state = $this->slotState($type, $slotStart, $slotEnd);
                     if (! $state['available']) {
                         throw new \RuntimeException($state['reason']);
@@ -837,7 +887,7 @@ class AppointmentsAPI extends Controller
                             . ' was completed. Thank you for coming!'
                         : 'Your appointment #' . $appointment->appoint_id
                             . ' on ' . ($appointment->appoint_start ?? 'your booked slot')
-                            . ' was marked as a no-show.');
+                            . ' was marked as No Show.');
 
                     $doneActor = $json->user('api');
                     if ($this->isEmployee($doneActor)) {
@@ -850,12 +900,21 @@ class AppointmentsAPI extends Controller
                         'success' => true,
                         'message' => $requestedStatus === 'done'
                             ? 'Appointment completed successfully'
-                            : 'Appointment marked as a no-show',
+                            : 'Appointment marked as No Show',
                         'data' => $appointment->fresh()
                     ], 200);
                 }
 
                 $requested = $this->requestedStart($json);
+                // An order's pickup is changed from the order (POST /orders/pickup-slot),
+                // which keeps count of changes; customers cannot move it here.
+                if ($customerId !== null && is_string($requested) && trim($requested) !== ''
+                    && Pickup::where('appoint_id', $appointment->appoint_id)->exists()) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Change this pickup from your order instead.',
+                    ], 409);
+                }
                 $updates = [];
                 if (is_string($requested) && trim($requested) !== '') {
                     $updates['appoint_start'] = $requested;
@@ -1209,7 +1268,7 @@ class AppointmentsAPI extends Controller
             return $links;
         }
 
-        protected function slotState(string $type, Carbon $start, Carbon $end, ?int $excludeId = null): array
+        protected function slotState(string $type, Carbon $start, Carbon $end, ?int $excludeId = null, ?DayRoster $roster = null): array
         {
             $capacity = $this->slotCapacity($type);
 
@@ -1223,16 +1282,18 @@ class AppointmentsAPI extends Controller
                 ->where('appoint_end', '>', $start)
                 ->count();
 
-            $minStaff = 1;
-            $inStore = $this->rosterHeadcount($start, $end);
-
+            $inStore = $roster ? $roster->headcount($start, $end) : $this->rosterHeadcount($start, $end);
+            // Each person on duty serves a full slot's worth of customers.
+            if ($inStore !== null) {
+                $capacity *= $inStore;
+            }
             $reason = null;
             if ($closed = SystemSettings::closedReason($start)) {
                 $reason = 'The store is closed on this day (' . $closed . ').';
+            } elseif ($inStore !== null && $inStore < 1) {
+                $reason = self::noStaffReason;
             } elseif ($booked >= $capacity) {
                 $reason = 'Slot fully booked';
-            } elseif ($inStore !== null && $inStore < $minStaff) {
-                $reason = 'Not enough in-store employees available (minimum ' . $minStaff . ' required)';
             }
 
             return [

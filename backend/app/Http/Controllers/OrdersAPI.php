@@ -529,7 +529,10 @@ class OrdersAPI extends Controller
             } elseif ($status === 'to deliver') {
                 $message = 'Order #' . $order->ord_id . ' is ready to ship! Please complete your delivery details and delivery fee.';
             } elseif ($status === 'to claim') {
-                $message = 'Order #' . $order->ord_id . ' items are ready! You may now claim your order.';
+                $pickup = Pickup::where('ord_id', $order->ord_id)->first();
+                $message = $pickup && ! self::pickupHasOpenSlot($pickup)
+                    ? 'Order #' . $order->ord_id . ' is ready! Choose your pickup slot in your order to get your claim QR code.'
+                    : 'Order #' . $order->ord_id . ' items are ready! You may now claim your order.';
             }
 
             $this->notifyCustomer($custId, $message);
@@ -1018,7 +1021,21 @@ class OrdersAPI extends Controller
             $dispatchFee = round((float) $quote['fee'], 2);
             $totalDue    = round($subtotal + $dispatchFee, 2);
 
-            if ($dispatchType === 'pickup') {
+            if ($dispatchType === 'pickup' && $preorderBagIds !== []) {
+                // A pre-order chooses its pickup slot from the order once the
+                // store marks it ready (bookPickupSlot), so none is needed here.
+                $dispatchDetails = [
+                    'type'             => 'PICKUP',
+                    'appoint_id'       => null,
+                    'appoint_start'    => null,
+                    'appoint_end'      => null,
+                    'appointment_date' => null,
+                    'location'         => 'Tindahan ni Isko Physical Store',
+                    'slot_later'       => true,
+                    'preorder'         => true,
+                    'preorder_items'   => $preorderBagIds,
+                ];
+            } elseif ($dispatchType === 'pickup') {
                 $slotStart = $this->slotStartFrom($json);
                 if ($slotStart === null) {
                     return response()->json([
@@ -1145,6 +1162,8 @@ class OrdersAPI extends Controller
 
     public function integratePayment(Request $json)
     {
+        if ($paused = $this->ordersPausedResponse()) return $paused;
+
         $validator = (new DatabaseAPI())->integratePayment($json);
         if ($validator) return $validator;
 
@@ -1166,8 +1185,149 @@ class OrdersAPI extends Controller
         ], 409);
     }
 
+    /** Note a QR code a newer one replaced, so scanning it says so. */
+    protected function rememberReplacedQr(?string $oldCode): void
+    {
+        \App\Support\ReplacedQr::remember($oldCode);
+    }
+
+    /** How many times a customer may change an order's pickup slot. */
+    const pickupRebookLimit = 2;
+
+    /** The pickup has an upcoming slot (not missing, missed, cancelled or done). */
+    public static function pickupHasOpenSlot(Pickup $pickup): bool
+    {
+        if ($pickup->appoint_id === null) {
+            return false;
+        }
+        $slot = $pickup->appointment;
+
+        return $slot !== null && $slot->appoint_closed === null && $slot->appoint_status === 'upcoming';
+    }
+
+    /** Whether the order still needs a slot, and how many changes are left. */
+    public static function pickupSlotState(Pickup $pickup): array
+    {
+        return [
+            'pickup_needs_slot'   => ! self::pickupHasOpenSlot($pickup),
+            'pickup_rebooks_left' => max(0, self::pickupRebookLimit - (int) $pickup->pickup_rebooks),
+        ];
+    }
+
+    /**
+     * POST /orders/pickup-slot { ord_id, appoint_start } - the customer books
+     * the pickup slot of their own order: the first slot of a pre-order once
+     * it is ready, a new slot after a missed pickup (`unclaimed`), or a change
+     * of an upcoming slot. Replacing a slot counts toward pickupRebookLimit.
+     * The order ends up `to claim` with a fresh QR code.
+     */
+    public function bookPickupSlot(Request $json)
+    {
+        $custId = $this->customerId($json);
+        $staff = $custId === null && $this->isEmployee($json->user('api'));
+        if ($custId === null && ! $staff) {
+            return response()->json(['success' => false, 'message' => 'Customer access is required.'], 403);
+        }
+        $ordId = (int) $json->input('ord_id');
+        if ($ordId <= 0 || ! $json->filled('appoint_start')) {
+            return response()->json(['success' => false, 'message' => 'Choose an order and a pickup slot.'], 422);
+        }
+
+        try {
+            $result = DB::transaction(function () use ($json, $custId, $ordId, $staff) {
+                $query = Order::where('ord_id', $ordId);
+                if (! $staff) {
+                    $query->where('cust_id', $custId);
+                }
+                $order = $query->lockForUpdate()->first();
+                if (! $order) {
+                    return [404, 'Order not found.'];
+                }
+                $custId = (int) $order->cust_id;
+                $pickup = Pickup::where('ord_id', $ordId)->lockForUpdate()->first();
+                if (! $pickup) {
+                    return [409, 'Only store pickup orders have a pickup slot.'];
+                }
+                $status = (string) $order->ord_status;
+                $current = $pickup->appoint_id ? Visit::find($pickup->appoint_id) : null;
+                // While the store prepares an order, its existing slot may be
+                // changed; a pre-order with no slot waits until it is ready.
+                $preparing = $status === 'processing' && $current !== null;
+                if (! $preparing && ! in_array($status, ['to claim', 'unclaimed'], true)) {
+                    return [409, $status === 'processing'
+                        ? 'Your order is not ready for pickup yet. You can choose a slot once the store marks it ready.'
+                        : 'This order can no longer be scheduled for pickup.'];
+                }
+
+                // Only the customer's own changes count toward the limit.
+                $isChange = $current !== null && ! $staff;
+                if ($isChange && (int) $pickup->pickup_rebooks >= self::pickupRebookLimit) {
+                    return [409, 'You have already changed this pickup ' . self::pickupRebookLimit
+                        . ' times. Please contact the store to arrange it.'];
+                }
+
+                // Free the old slot first so it does not count against the new one.
+                if ($current && $current->appoint_closed === null) {
+                    $this->rememberReplacedQr($current->appoint_qr);
+                    $current->update(['appoint_status' => 'cancelled', 'appoint_closed' => now(), 'appoint_qr' => null]);
+                }
+
+                $request = Request::create('/', 'POST', ['appoint_start' => $json->input('appoint_start')]);
+                $appointment = $this->bookingAppointment($request, $custId);
+
+                $pickup->update([
+                    'appoint_id'     => $appointment->appoint_id,
+                    'pickup_rebooks' => (int) $pickup->pickup_rebooks + ($isChange ? 1 : 0),
+                ]);
+                if ($status === 'unclaimed') {
+                    $order->update(['ord_status' => 'to claim']);
+                }
+
+                return [200, $order->fresh(), $appointment, $custId];
+            });
+        } catch (\RuntimeException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 409);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['success' => false, 'message' => 'The pickup slot could not be saved. Please try again.'], 500);
+        }
+
+        if ($result[0] !== 200) {
+            return response()->json(['success' => false, 'message' => $result[1]], $result[0]);
+        }
+
+        [, $order, $appointment, $custId] = $result;
+        $this->notifyCustomer($custId, '[PRIORITY] Your pickup for order #' . $order->ord_id . ' is booked for '
+            . $appointment->appoint_start->format('M j, Y g:i A')
+            . '. Use the new QR code in your order - any older code no longer works.');
+        if ($staff) {
+            $this->logEmployee((int) $json->user('api')->emp_id, 'edit', 'POST /api/orders/pickup-slot - order #' . $order->ord_id);
+        } else {
+            $this->logCustomer($custId, 'edit', 'POST /api/orders/pickup-slot - order #' . $order->ord_id);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Pickup slot booked.',
+            'data'    => self::orderPayload($order),
+        ], 200);
+    }
+
+    /** The online-orders switch is off: checkout takes no new orders. */
+    private function ordersPausedResponse(): ?JsonResponse
+    {
+        if (! SystemSettings::ordersPaused()) {
+            return null;
+        }
+
+        return response()->json(['success' => false, 'code' => 'ORDERS_PAUSED', 'message' => 'Online orders are paused right now. Please try again later.'], 503);
+    }
+
     public function createPaymentIntent(Request $json)
     {
+        if ($paused = $this->ordersPausedResponse()) return $paused;
+
         $validator = (new DatabaseAPI())->createPaymentIntent($json);
         if ($validator) return $validator;
 
@@ -2335,10 +2495,12 @@ class OrdersAPI extends Controller
             $dispatch  = [];
 
             if ($dispatchType === 'pickup') {
-                $appointment = $this->bookingAppointment($json, $custId);
+                // A pre-order is not ready yet, so its pickup slot is chosen
+                // from the order once the store marks it ready (bookPickupSlot).
+                $appointment = $preorderLines === [] ? $this->bookingAppointment($json, $custId) : null;
                 $pickup      = Pickup::create([
                     'pickup_id'      => $this->nextId('pickup', 'pickup_id'),
-                    'appoint_id'     => $appointment->appoint_id,
+                    'appoint_id'     => $appointment?->appoint_id,
                     'ord_id'         => $order->ord_id,
                     'pay_id'         => $payment->pay_id,
                     'pickup_created' => now(),
@@ -2665,6 +2827,11 @@ class OrdersAPI extends Controller
         }
 
         $ignoreId = $existing ? (int) $existing->appoint_id : null;
+        if (DB::getDriverName() === 'pgsql') {
+            // Same key as AppointmentsAPI::createAppointment: one booking of
+            // this slot at a time, so two checkouts never share the last place.
+            DB::select('select pg_advisory_xact_lock(?)', [(int) ($slotStart->format('YmdHi') . '1')]);
+        }
 
         if ($closed = SystemSettings::closedReason($slotStart)) {
             throw new \RuntimeException('The store is closed on that day (' . $closed . '). Please pick another date.');
@@ -2720,6 +2887,11 @@ class OrdersAPI extends Controller
     protected function slotHasCapacity(Carbon $start, Carbon $end, ?int $ignoreAppointId = null): bool
     {
         $capacity = max(1, (int) $this->settingValue('pickup_slot_capacity', 5));
+        // Each person on duty serves a full slot's worth of pickups.
+        $onDuty = (new AppointmentsAPI())->rosterHeadcount($start, $end);
+        if ($onDuty !== null) {
+            $capacity *= $onDuty;
+        }
 
         $query = Visit::whereRaw("LOWER(appoint_type) IN ('pickup', 'claim')")
             ->whereNull('appoint_closed')
@@ -2738,7 +2910,7 @@ class OrdersAPI extends Controller
         $inStore = (new AppointmentsAPI())->rosterHeadcount($start, $end);
 
         if ($inStore !== null && $inStore < 1) {
-            return 'Not enough in-store employees available for this slot. Please pick another slot.';
+            return 'No staff on duty at this time. Please pick another slot.';
         }
 
         return null;
@@ -4421,7 +4593,9 @@ class OrdersAPI extends Controller
 
                 return response()->json([
                     'success' => false,
-                    'message' => 'QR code does not match any active order',
+                    'message' => \App\Support\ReplacedQr::wasReplaced($code)
+                        ? \App\Support\ReplacedQr::MESSAGE
+                        : 'QR code does not match any active order',
                 ], 404);
             }
 
@@ -4529,7 +4703,7 @@ class OrdersAPI extends Controller
                         'kind'        => 'visit',
                         'claimable'   => ! $closed,
                         'reason'      => ! $closed ? null : ($final === 'absent'
-                            ? 'This store visit was already marked as a no-show.'
+                            ? 'This store visit was already marked as No Show.'
                             : 'This store visit has already been ' . ($final === 'done' ? 'completed' : ($final !== '' ? $final : 'closed')) . '.'),
                         'customer'    => $this->scanPreviewCustomer($customer),
                         'appointment' => [
@@ -4546,7 +4720,9 @@ class OrdersAPI extends Controller
 
                 return response()->json([
                     'success' => false,
-                    'message' => 'QR code does not match any active order',
+                    'message' => \App\Support\ReplacedQr::wasReplaced($code)
+                        ? \App\Support\ReplacedQr::MESSAGE
+                        : 'QR code does not match any active order',
                 ], 404);
             }
 
@@ -5059,7 +5235,7 @@ class OrdersAPI extends Controller
             return response()->json([
                 'success' => false,
                 'message' => $final === 'absent'
-                    ? 'Appointment has already been marked as a no-show.'
+                    ? 'Appointment has already been marked as No Show.'
                     : 'Appointment has already been ' . ($final !== '' ? $final : 'closed'),
             ], 409);
         }
@@ -5147,7 +5323,7 @@ class OrdersAPI extends Controller
                 $this->notifyCustomer(
                     (int) $order->cust_id,
                     '[PRIORITY] Order #' . $order->ord_id
-                        . ' was not claimed within its pickup window. Please contact the store.'
+                        . ' was not claimed within its pickup window. You can book a new pickup slot from your order.'
                 );
             }
         }
@@ -5755,6 +5931,9 @@ class OrdersAPI extends Controller
         if ($order->pickup && $order->pickup->appointment) {
             $payload['appoint_id'] = $order->pickup->appointment->appoint_id;
             $payload['appoint_start'] = $order->pickup->appointment->appoint_start;
+        }
+        if ($order->pickup) {
+            $payload += self::pickupSlotState($order->pickup);
         }
 
         return $payload;
