@@ -699,6 +699,10 @@ class OrdersAPI extends Controller
             $payload['pay_ref'] ?? $order->pay_reference
         );
 
+        if ($order->pickup) {
+            $payload += self::pickupSlotState($order->pickup);
+        }
+
         $appointment = $order->pickup?->appointment ?? null;
 
         if ($appointment) {
@@ -2506,19 +2510,24 @@ class OrdersAPI extends Controller
                     'pickup_created' => now(),
                 ]);
 
+                // A pre-order has no slot yet: every slot field is null and the
+                // customer is told they will choose one once the order is ready.
                 $dispatch = [
                     'modality'     => 'PICKUP',
                     'pickup_id'    => $pickup->pickup_id,
-                    'appoint_id'   => $appointment->appoint_id,
-                    'appoint_qr'   => $appointment->appoint_qr,
-                    'appoint_start'=> $appointment->appoint_start,
-                    'appoint_end'  => $appointment->appoint_end,
-                    'appoint_type' => $appointment->appoint_type,
+                    'appoint_id'   => $appointment?->appoint_id,
+                    'appoint_qr'   => $appointment?->appoint_qr,
+                    'appoint_start'=> $appointment?->appoint_start,
+                    'appoint_end'  => $appointment?->appoint_end,
+                    'appoint_type' => $appointment?->appoint_type ?? 'CLAIM',
+                    'slot_later'   => $appointment === null,
                 ];
-                $placedNote = 'Please proceed to your pickup appointment on '
-                    . ($appointment->appoint_start
-                        ? $appointment->appoint_start->format('M j, Y g:i A')
-                        : 'your booked slot') . '.';
+                $placedNote = $appointment === null
+                    ? 'You will choose your pickup slot from your order once it is ready. We will notify you.'
+                    : 'Please proceed to your pickup appointment on '
+                        . ($appointment->appoint_start
+                            ? $appointment->appoint_start->format('M j, Y g:i A')
+                            : 'your booked slot') . '.';
             } else {
                 $address = $this->deliveryAddress($json, $customer);
                 $expect  = $this->deliveryExpectation($json, $speed);
