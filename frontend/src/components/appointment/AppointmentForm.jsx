@@ -131,6 +131,8 @@ export default function AppointmentForm({
   title,
   required = false,
   collectOnly = false,
+  // Full-page booking: calendar and time slots side by side on wider screens.
+  wide = false,
   onSuccess,
   onCancel,
 }) {
@@ -329,7 +331,7 @@ export default function AppointmentForm({
           {title ||
             (reschedule
               ? `Reschedule ${TYPE_LABEL[appointType]}`
-              : `Book a ${TYPE_LABEL[appointType]}`)}
+              : `Book ${/^[AEIOU]/i.test(TYPE_LABEL[appointType]) ? 'an' : 'a'} ${TYPE_LABEL[appointType]}`)}
         </h2>
         <p className="text-xs text-slate-500 leading-relaxed mt-0.5">
           {TYPE_LABEL[appointType]} slots are {rules.minutes} minutes long, up to{' '}
@@ -372,15 +374,19 @@ export default function AppointmentForm({
         </div>
       )}
 
+      <div className={wide ? 'grid gap-4 md:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] md:gap-6 md:items-start' : 'space-y-3'}>
       <div className="space-y-1.5">
-        <span className="text-xs text-slate-500 block">Date</span>
+        <span className="text-xs font-semibold text-slate-600 block">Date</span>
         <BookingCalendar
           value={date}
           min={todayISO()}
           closedDates={closedDates}
           onChange={setDate}
+          className={wide ? 'max-w-xs md:max-w-none' : 'max-w-xs'}
         />
       </div>
+
+      <div className="space-y-3 min-w-0">
 
       {date && closedReason && (
         <p className="text-xs text-slate-700 bg-slate-100 rounded-lg p-2.5">
@@ -392,7 +398,7 @@ export default function AppointmentForm({
         <p className="text-xs text-red-500 bg-red-50 rounded-lg p-2">{slotsError}</p>
       )}
       {!date && (
-        <p className="text-xs text-slate-500 bg-slate-50 rounded-lg p-2.5">
+        <p className={`text-xs text-slate-500 bg-slate-50 rounded-lg p-2.5 ${wide ? 'md:mt-6' : ''}`}>
           Pick a date to see the available time slots.
         </p>
       )}
@@ -405,8 +411,8 @@ export default function AppointmentForm({
       {selectableSlots.length > 0 && (
         <div className="space-y-1.5">
           <span className="text-xs font-semibold text-slate-600 block">Available Time Slots</span>
-          <div className="max-h-60 overflow-y-auto pr-1 -mr-1 overscroll-contain rounded-lg">
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+          <div className={`${wide ? 'max-h-52 md:max-h-[19.5rem]' : 'max-h-60'} overflow-y-auto pr-1 -mr-1 overscroll-contain rounded-lg`}>
+            <div className={`grid grid-cols-3 gap-2 ${wide ? 'sm:grid-cols-4 md:grid-cols-3 lg:grid-cols-4' : 'sm:grid-cols-4'}`}>
               {selectableSlots.map((s, index) => {
                 const time = slotStart(s)
                 const mine = s.mine === true
@@ -419,7 +425,7 @@ export default function AppointmentForm({
                     disabled={!open}
                     title={mine ? 'Your booking' : open ? formatClock(time) : slotReason(s)}
                     onClick={() => open && setSlot(time)}
-                    className={`py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                    className={`min-h-[2.75rem] py-1.5 flex flex-col items-center justify-center rounded-lg text-xs font-semibold border transition-colors ${
                       active
                         ? 'bg-brand-orange text-white border-brand-orange shadow-sm'
                         : mine
@@ -442,6 +448,9 @@ export default function AppointmentForm({
           </div>
         </div>
       )}
+
+      </div>
+      </div>
 
       {/* FLOW-BOOK_APP-05: the phone code the server asks for before saving */}
       <OtpVerifyModal

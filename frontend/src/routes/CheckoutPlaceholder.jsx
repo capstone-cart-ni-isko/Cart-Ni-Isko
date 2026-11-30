@@ -44,9 +44,6 @@ const DELIVERY_TIERS = [
   { key: 'saver', label: 'Saver', fee: 30, eta: '3–5 days' },
 ]
 
-/** FLOW-CHECKOUT-09: the pre-placement confirmation lives five seconds. */
-const CONFIRM_SECONDS = 5
-
 /** Marker left behind while the browser is off paying at the gateway. */
 const PENDING_KEY = 'isko_checkout_pending'
 
@@ -147,7 +144,7 @@ function buildCheckoutPayload(form) {
  *                                  data.checkout_url (REQ-CHECKOUT-03)
  *
  * Flow: claim details (FLOW-CHECKOUT-03) -> phone OTP (FLOW-CHECKOUT-08) ->
- * 5-second "Looks good / Go back" dialog (FLOW-CHECKOUT-09) -> placement ->
+ * placement (PayMongo shows the order summary, so no extra confirm dialog) ->
  * redirect to data.checkout_url -> back through ?status=/&order= which is
  * confirmed with POST /checkout/payment/status (the webhook may still be in
  * flight) -> navigate('/bag') (FLOW-CHECKOUT-10). Pickup slots are collected on
@@ -201,11 +198,8 @@ function CheckoutPlaceholder() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  // FLOW-CHECKOUT-09 confirmation dialog + FLOW-CHECKOUT-08 OTP gate
-  const [confirmOpen, setConfirmOpen] = useState(false)
-  const [confirmSeconds, setConfirmSeconds] = useState(CONFIRM_SECONDS)
+  // FLOW-CHECKOUT-08 OTP gate
   const [otpOpen, setOtpOpen] = useState(false)
-  const [otpFlow, setOtpFlow] = useState(null) // 'confirm' | 'retry'
   const [otpVerified, setOtpVerified] = useState(false)
   const [touched, setTouched] = useState({})
   const [submitted, setSubmitted] = useState(false)
@@ -633,20 +627,6 @@ function CheckoutPlaceholder() {
     }
   }, [cartItems.length, selectedItems.length, navigate, placedOrder, confirmingReturn])
 
-  // FLOW-CHECKOUT-09: the dialog counts five seconds down, then gives up
-  // without ever calling the placement endpoint.
-  useEffect(() => {
-    if (!confirmOpen) return undefined
-    if (confirmSeconds <= 0) {
-      setConfirmOpen(false)
-      setConfirmSeconds(CONFIRM_SECONDS)
-      showToast('Confirmation timed out — your order was not placed.', 'info')
-      return undefined
-    }
-    const timer = setTimeout(() => setConfirmSeconds((s) => s - 1), 1000)
-    return () => clearTimeout(timer)
-  }, [confirmOpen, confirmSeconds, showToast])
-
   const runPlacement = async () => {
     if (busyRef.current) return
     busyRef.current = true
@@ -693,7 +673,6 @@ function CheckoutPlaceholder() {
     } catch (err) {
       if (err?.status === 428) {
         // FLOW-CHECKOUT-08: the server asked for a phone code - verify, retry.
-        setOtpFlow('retry')
         setOtpOpen(true)
         return
       }
@@ -735,26 +714,18 @@ function CheckoutPlaceholder() {
 
     // FLOW-CHECKOUT-08: a verified phone code comes before the final call.
     if (!otpVerified) {
-      setOtpFlow('confirm')
       setOtpOpen(true)
       return
     }
-    setConfirmSeconds(CONFIRM_SECONDS)
-    setConfirmOpen(true)
+    // PayMongo's hosted checkout shows the order summary before payment, so
+    // the order goes straight to placement.
+    runPlacement()
   }
 
   const handleOtpVerified = async () => {
     setOtpOpen(false)
     setOtpVerified(true)
-    const flow = otpFlow
-    setOtpFlow(null)
-    if (flow === 'retry') {
-      await runPlacement()
-      return
-    }
-    // Verified: show the pre-placement confirmation (FLOW-CHECKOUT-09).
-    setConfirmSeconds(CONFIRM_SECONDS)
-    setConfirmOpen(true)
+    await runPlacement()
   }
 
   /* Picking "In-Store Pickup" sends the customer to /book (FLOW-CHECKOUT-04);
@@ -1430,53 +1401,6 @@ function CheckoutPlaceholder() {
         </Modal>
       )}
 
-      {/* FLOW-CHECKOUT-09: five-second confirmation before the order is written. */}
-      {confirmOpen && (
-        <Modal
-          isOpen={confirmOpen}
-          onClose={() => {
-            setConfirmOpen(false)
-            setConfirmSeconds(CONFIRM_SECONDS)
-          }}
-          title="Confirm your order"
-          footer={
-            <>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setConfirmOpen(false)
-                  setConfirmSeconds(CONFIRM_SECONDS)
-                }}
-                className="flex-1 h-11"
-              >
-                Go back
-              </Button>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setConfirmOpen(false)
-                  setConfirmSeconds(CONFIRM_SECONDS)
-                  runPlacement()
-                }}
-                className="flex-1 h-11"
-              >
-                Looks good
-              </Button>
-            </>
-          }
-        >
-          <p className="text-sm text-gray-500 leading-relaxed">
-            <span className="font-semibold text-gray-800">₱{totalDue.toFixed(2)}</span> due ·{' '}
-            {itemsToCheckout.length} {itemsToCheckout.length === 1 ? 'item' : 'items'} ·{' '}
-            {dispatchType === 'pickup' ? 'Store pickup' : 'Courier delivery'}.
-          </p>
-          <p className="field-hint">
-            This confirmation closes in{' '}
-            <span className="font-semibold text-brand-orange">{Math.max(0, confirmSeconds)}s</span>.
-          </p>
-        </Modal>
-      )}
-
       {/* FLOW-CHECKOUT-08: the phone code that gates the placement call. */}
       <OtpVerifyModal
         isOpen={otpOpen}
@@ -1484,7 +1408,6 @@ function CheckoutPlaceholder() {
         title="Verify it's you"
         onClose={() => {
           setOtpOpen(false)
-          setOtpFlow(null)
         }}
         onVerified={handleOtpVerified}
       />

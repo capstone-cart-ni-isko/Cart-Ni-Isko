@@ -12,7 +12,7 @@ const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
 const pad = (n) => String(n).padStart(2, '0')
 const isoOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
-export default function BookingCalendar({ value, onChange, min, closedDates = [] }) {
+export default function BookingCalendar({ value, onChange, min, closedDates = [], className = 'max-w-xs' }) {
   const closed = useMemo(() => {
     const map = new Map()
     closedDates.forEach((row) => row?.date && map.set(row.date, row.reason || 'Store closed'))
@@ -41,7 +41,7 @@ export default function BookingCalendar({ value, onChange, min, closedDates = []
   const monthLabel = cursor.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3 w-full max-w-xs select-none">
+    <div className={`rounded-xl border border-slate-200 bg-white p-3 w-full select-none ${className}`}>
       <div className="flex items-center justify-between mb-2">
         <button
           type="button"

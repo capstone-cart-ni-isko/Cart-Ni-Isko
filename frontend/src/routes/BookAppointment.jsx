@@ -53,7 +53,6 @@ function BookAppointment() {
       <FocusedLayout
         title="Book an Appointment"
         backTo={returnTo}
-        backLabel={pickupMode ? 'Back to Checkout' : 'Back to Appointments'}
         containerClassName="max-w-md"
       >
         <div className="flex flex-col items-center justify-center p-6 text-center">
@@ -86,8 +85,7 @@ function BookAppointment() {
           : 'Reserve a store visit or order pickup slot'
       }
       backTo={returnTo}
-      backLabel={pickupMode ? 'Back to Checkout' : 'Back to Appointments'}
-      containerClassName="max-w-2xl"
+      containerClassName="max-w-4xl"
       rightAction={
         !pickupMode ? (
           <Link
@@ -102,7 +100,7 @@ function BookAppointment() {
       <div className="w-full pb-20 space-y-4 animate-fade-in">
         <p className="text-xs text-slate-500 leading-relaxed">
           {pickupMode
-            ? 'Pick the slot you will claim your order in. It is saved with your order at checkout - nothing is booked until the order is placed.'
+            ? 'Your slot is saved with your order at checkout. Nothing is booked until the order is placed.'
             : 'Choose a store visit or a pickup slot. Slots are 10 minutes long, open at least 30 minutes from now, and only where a staff member is scheduled.'}
         </p>
 
@@ -111,6 +109,7 @@ function BookAppointment() {
           type={pickupMode ? 'PICKUP' : null}
           custId={custId}
           collectOnly={pickupMode}
+          wide
           onSuccess={handleSuccess}
           onCancel={() => navigate(returnTo)}
         />
