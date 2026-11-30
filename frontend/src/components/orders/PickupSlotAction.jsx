@@ -35,6 +35,17 @@ export default function PickupSlotAction({ orderId, raw, status, onBooked, class
   const ready = upper === 'TO CLAIM'
   const preparing = upper === 'TO PROCESS' || upper === 'PROCESSING'
 
+  // A pre-order still being prepared has no slot yet: say when it comes.
+  if (needsSlot && preparing) {
+    return (
+      <div className={`pt-2 border-t border-[var(--line)] ${className}`}>
+        <p className="text-xs text-[var(--muted)]">
+          You will choose your pickup slot here once your order is ready. We will notify you.
+        </p>
+      </div>
+    )
+  }
+
   let mode = null
   if (needsSlot && ready) mode = 'choose'
   else if (unclaimed) mode = 'rebook'

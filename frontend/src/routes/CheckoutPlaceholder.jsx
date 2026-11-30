@@ -206,6 +206,8 @@ function CheckoutPlaceholder() {
   const busyRef = useRef(false)
   const returningRef = useRef(false)
   const returnHandledRef = useRef(false)
+  // Set once this visit's gateway return has published its receipt.
+  const freshReceiptRef = useRef(false)
   // Back from PayMongo: 'checking' while the payment is confirmed, then the
   // saved order once it is paid (the order-placed view replaces the form).
   const [confirmingReturn, setConfirmingReturn] = useState(false)
@@ -414,6 +416,7 @@ function CheckoutPlaceholder() {
       if (placed) {
         // Publish the receipt BEFORE the cart refresh empties the screen, so
         // the empty-cart guard below can never race the success view to /bag.
+        freshReceiptRef.current = true
         setPlacedOrder(placed)
         setConfirmingReturn(false)
         await refreshCart()
@@ -603,6 +606,9 @@ function CheckoutPlaceholder() {
      shown instead. */
   useEffect(() => {
     if (!placedOrder || returningRef.current || confirmingReturn) return
+    // The receipt this gateway return just produced stays, even when other
+    // items are still waiting in the bag.
+    if (freshReceiptRef.current) return
     if (cartItems.length === 0 && selectedItems.length === 0) return
     const params = new URLSearchParams(window.location.search)
     if (params.get('status') || params.get('order')) return
