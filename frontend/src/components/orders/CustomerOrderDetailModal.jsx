@@ -22,6 +22,8 @@ import { QrScanModal } from '../ui/QRScanner.jsx'
 import DigitalReceipt from '../ui/DigitalReceipt.jsx'
 import LoadingSpinner from '../ui/LoadingSpinner.jsx'
 import AppointmentForm from '../appointment/AppointmentForm.jsx'
+import StoreLocationModal, { PickupLocationBox } from './StoreLocationModal.jsx'
+import { STORE_PICKUP_LABEL } from '../../data/storeLocation.js'
 import { useToast } from '../../hooks/useToast.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useApiChange } from '../../hooks/useApiChange.js'
@@ -63,6 +65,19 @@ function formatStamp(value) {
   })
 }
 
+/** "Nov 30, 2026 · 3:40 – 3:50 PM" when both ends fall on the same day. */
+function formatWindow(startValue, endValue) {
+  const start = startValue ? parseDate(startValue) : null
+  const end = endValue ? parseDate(endValue) : null
+  if (!start) return null
+  if (!end || start.toDateString() !== end.toDateString()) {
+    return `${formatStamp(startValue)} – ${end ? formatStamp(endValue) : '—'}`
+  }
+  const day = start.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+  const time = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return `${day} · ${time(start)} – ${time(end)}`
+}
+
 function parseTimeline(res) {
   const d = res?.data ?? res ?? null
   const list = Array.isArray(d)
@@ -99,6 +114,7 @@ export default function CustomerOrderDetailModal({
   const [order, setOrder] = useState(initialOrder)
   const [fullOrderData, setFullOrderData] = useState(initialOrder?.raw || null)
   const [loading, setLoading] = useState(false)
+  const [mapOpen, setMapOpen] = useState(false)
   const [timeline, setTimeline] = useState([])
   const [trackRes, setTrackRes] = useState(null)
   const [qrDataUrl, setQrDataUrl] = useState('')
@@ -353,8 +369,7 @@ export default function CustomerOrderDetailModal({
   const pay = paymentSummary(effectiveRaw || {})
 
   const appointment = {
-    start: formatStamp(effectiveRaw?.appoint_start),
-    end: formatStamp(effectiveRaw?.appoint_end),
+    window: formatWindow(effectiveRaw?.appoint_start, effectiveRaw?.appoint_end),
     status: effectiveRaw?.appoint_status ? appointmentStatusLabel(effectiveRaw.appoint_status) : null,
     closed: formatStamp(effectiveRaw?.appoint_closed),
   }
@@ -394,44 +409,36 @@ export default function CustomerOrderDetailModal({
     >
       <div className="modal-scroll space-y-3.5 pr-0.5 pb-2">
         {/* Hero Header Banner */}
-        <div className="relative overflow-hidden rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-brand-orange to-amber-500 text-white shadow-sm">
-          <div className="relative z-10 flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xl sm:text-2xl font-black tracking-tight">
-                  #{orderId}
+        <div className="relative overflow-hidden rounded-2xl p-4 bg-gradient-to-br from-brand-orange to-amber-500 text-white shadow-sm">
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <StatusBadge status={status} />
+              {/* A background refresh never blanks the modal - a small spinner
+                  says it is reading again. */}
+              {loading && (
+                <span className="text-white/85" role="status" aria-label="Refreshing">
+                  <LoadingSpinner size={12} />
                 </span>
-                <button
-                  type="button"
-                  onClick={handleCopyOrderId}
-                  className="p-1 rounded-md text-white/80 hover:text-white hover:bg-white/20 transition-colors cursor-pointer"
-                  title="Copy Order ID"
-                >
-                  <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                  </svg>
-                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
                 {order?.preOrder && (
                   <span className="inline-flex items-center rounded-full border border-white/30 bg-white/15 px-2 py-0.5 text-[10px] font-semibold">
                     Pre-order
                   </span>
                 )}
-              </div>
-              <p className="text-white/80 text-xs mt-0.5 font-medium">
-                Placed on {order.date || '—'}
-              </p>
-            </div>
-            <div className="text-right">
-              <StatusBadge status={status} />
-              {/* A background refresh never blanks the modal - it only says
-                  that it is reading again. */}
-              {loading && (
-                <p className="mt-1 flex items-center justify-end gap-1 text-[10px] font-medium text-white/85">
-                  <LoadingSpinner size={10} />
-                  Refreshing…
-                </p>
-              )}
+                <button
+                  type="button"
+                  onClick={handleCopyOrderId}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-white/90 hover:text-white hover:bg-white/20 transition-colors cursor-pointer"
+                  title="Copy order number"
+                >
+                  <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                  Copy order no.
+                </button>
             </div>
           </div>
           {statusContext && (
@@ -607,7 +614,7 @@ export default function CustomerOrderDetailModal({
                   <p className="text-[var(--muted)] leading-relaxed text-xs">
                     {isDelivery
                       ? 'The courier scans this code when your order is handed over.'
-                      : 'Present this code together with your student ID to claim your order at Tindahan ni Isko, BU Student Center Ground Floor.'}
+                      : `Present this code together with your student ID to claim your order at ${STORE_PICKUP_LABEL}.`}
                   </p>
                   {isDelivery && ['IN TRANSIT', 'TO RECEIVE'].includes(status) && (
                     <div className="flex flex-col sm:flex-row justify-center gap-2 pt-1.5 w-full">
@@ -681,12 +688,13 @@ export default function CustomerOrderDetailModal({
           <div className="p-4 rounded-xl bg-[var(--surface)] border border-[var(--line)] space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
               <span className="font-bold text-[var(--ink)] text-sm">Fulfillment Method</span>
-              <span className="self-start text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                Paid at checkout
-              </span>
             </div>
 
-            <div className="p-3 rounded-lg border border-[var(--line)] bg-[var(--surface)] flex flex-col sm:flex-row items-start gap-3">
+            <PickupLocationBox
+              clickable={!isDelivery}
+              onOpen={() => setMapOpen(true)}
+              className="p-3 rounded-lg border border-[var(--line)] bg-[var(--surface)] flex items-start gap-3"
+            >
               <span className="p-2 rounded-lg bg-orange-500/10 border border-orange-500/20 text-brand-orange shrink-0">
                 {isDelivery ? <TruckIcon className="w-4.5 h-4.5" /> : <MapPinIcon className="w-4.5 h-4.5" />}
               </span>
@@ -695,16 +703,17 @@ export default function CustomerOrderDetailModal({
                   {order.fulfillment?.method || 'Store Pickup'}
                 </strong>
                 <p className="text-[var(--muted)] text-xs">
-                  {order.fulfillment?.location || 'Tindahan ni Isko · BU Student Center Ground Floor'}
+                  {order.fulfillment?.location || STORE_PICKUP_LABEL}
                 </p>
               </div>
-            </div>
+            </PickupLocationBox>
+            <StoreLocationModal isOpen={mapOpen} onClose={() => setMapOpen(false)} />
 
             <div className="space-y-2 text-xs divide-y divide-[var(--line)]">
               {[
                 isDelivery
                   ? { label: delivery.booked ? 'Estimated arrival' : 'Expected delivery', value: delivery.delivered ? null : delivery.expect }
-                  : { label: 'Claim window', value: appointment.start ? `${appointment.start} – ${appointment.end || '—'}` : null },
+                  : { label: 'Claim window', value: appointment.window },
                 isDelivery && delivery.booked ? { label: 'Courier booked', value: delivery.booked } : null,
                 isDelivery && delivery.pickedUp ? { label: 'Picked up', value: delivery.pickedUp } : null,
                 isDelivery && delivery.delivered ? { label: 'Delivered', value: delivery.delivered } : null,
@@ -784,40 +793,39 @@ export default function CustomerOrderDetailModal({
             </div>
 
             <div className="space-y-2 text-xs">
-              <div className="flex justify-between">
-                <span className="text-[var(--muted)]">Subtotal</span>
-                <span className="font-semibold text-[var(--ink)] text-sm">{formatPrice(subtotal)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--muted)]">{isDelivery ? 'Delivery fee (LalaMove courier)' : 'Delivery fee'}</span>
-                <span className="font-semibold text-[var(--ink)] text-sm">
-                  {!isDelivery
-                    ? 'FREE (Pickup)'
-                    : deliveryFee > 0
-                    ? `${formatPrice(deliveryFee)} (Paid)`
-                    : 'Included'}
-                </span>
-              </div>
-              <div className="h-px bg-[var(--line)] my-1.5" />
+              {/* Subtotal and fee only matter when a courier fee was added. */}
+              {isDelivery && (
+                <>
+                  <div className="flex justify-between">
+                    <span className="text-[var(--muted)]">Subtotal</span>
+                    <span className="font-semibold text-[var(--ink)] text-sm">{formatPrice(subtotal)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[var(--muted)]">Delivery fee (LalaMove courier)</span>
+                    <span className="font-semibold text-[var(--ink)] text-sm">
+                      {deliveryFee > 0 ? formatPrice(deliveryFee) : 'Included'}
+                    </span>
+                  </div>
+                  <div className="h-px bg-[var(--line)] my-1.5" />
+                </>
+              )}
               <div className="flex justify-between items-baseline">
-                <span className="font-bold text-[var(--ink)] text-sm">
-                  {deliveryFee > 0 ? 'Order Total' : 'Order Total'}
-                </span>
+                <span className="font-bold text-[var(--ink)] text-sm">Order Total</span>
                 <span className="font-bold text-brand-orange text-base">{formatPrice(total)}</span>
               </div>
               <div className="h-px bg-[var(--line)] my-1.5" />
               <div className="flex justify-between">
-                <span className="text-[var(--muted)]">Amount received</span>
+                <span className="text-[var(--muted)]">Amount paid</span>
                 <span className="font-semibold text-[var(--ink)] text-sm">
                   {pay.given != null ? formatPrice(pay.given) : 'Not paid yet'}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--muted)]">Change</span>
-                <span className="font-semibold text-[var(--ink)] text-sm">
-                  {pay.change != null ? formatPrice(pay.change) : '—'}
-                </span>
-              </div>
+              {pay.change > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-[var(--muted)]">Change</span>
+                  <span className="font-semibold text-[var(--ink)] text-sm">{formatPrice(pay.change)}</span>
+                </div>
+              )}
               <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1 pt-1.5 border-t border-[var(--line)]">
                 <span className="text-[var(--muted)] shrink-0">Reference</span>
                 <span className="font-mono text-xs text-[var(--ink-2)] break-all">
@@ -944,11 +952,15 @@ export default function CustomerOrderDetailModal({
           <p className="text-sm font-bold text-[var(--ink)]">
             {currentUser?.fullName || '—'}
           </p>
-          <p className="text-[var(--muted)]">Contact: {currentUser?.phone || currentUser?.email || '—'}</p>
-          <p className="text-[var(--muted)]">
-            {currentUser?.college && currentUser.college !== 'N/A' ? currentUser.college : '—'}
-          </p>
-          <p className="text-[var(--muted)]">{currentUser?.course || ''}</p>
+          {(currentUser?.phone || currentUser?.email) && (
+            <p className="text-[var(--muted)]">Contact: {currentUser.phone || currentUser.email}</p>
+          )}
+          {currentUser?.college && currentUser.college !== 'N/A' && (
+            <p className="text-[var(--muted)]">{currentUser.college}</p>
+          )}
+          {currentUser?.course && currentUser.course !== 'N/A' && (
+            <p className="text-[var(--muted)]">{currentUser.course}</p>
+          )}
         </div>
 
         {/* Cancel Action (TO PROCESS) */}

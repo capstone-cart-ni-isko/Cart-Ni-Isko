@@ -9,8 +9,8 @@ export const SIMULATION_ENABLED = import.meta.env.VITE_DELIVERY_SIMULATION !== '
 
 /** Where every simulated trip starts (Tindahan ni Isko, BU). */
 export const STORE = {
-  lat: Number(import.meta.env.VITE_STORE_LAT) || 13.1440608,
-  lng: Number(import.meta.env.VITE_STORE_LNG) || 123.7228153,
+  lat: Number(import.meta.env.VITE_STORE_LAT) || 13.1424058,
+  lng: Number(import.meta.env.VITE_STORE_LNG) || 123.7215421,
 }
 
 /** How long a simulated trip takes. */

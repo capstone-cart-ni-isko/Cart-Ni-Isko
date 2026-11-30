@@ -194,6 +194,12 @@ class UserAPI extends Controller
 
             $orders = $query->orderByDesc('ord_created')->get();
 
+            // One order opened: if the wallet it was paid with fell out of the
+            // cache, ask PayMongo once (lists stay cache-only to stay fast).
+            if ($json->filled('ord_id') && $orders->count() === 1) {
+                OrdersAPI::resolvePayMethodForOrder($orders->first());
+            }
+
             return response()->json([
                 'success'    => true,
                 'message'    => 'Orders retrieved successfully',

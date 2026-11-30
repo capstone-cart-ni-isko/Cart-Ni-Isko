@@ -24,6 +24,7 @@ import { fetchOrders, requestCancel, confirmDeliveryFeePayment, resumePayment } 
 import { parseDate } from '../services/dashboard.js'
 import { variationParts } from '../utils/variation.js'
 import { setVisibleInterval, BACKUP_POLL_MS } from '../utils/visibleInterval.js'
+import { STORE_PICKUP_LABEL } from '../data/storeLocation.js'
 
 const FULFILLMENT_OPTIONS = [
   { key: 'pickup', label: 'Pickup' },
@@ -282,7 +283,7 @@ export function mapServerOrder(row) {
       location:
         method === 'Courier Delivery'
           ? row.deliver_address || row.deliver_addr || 'Delivery address on file'
-          : 'Tindahan ni Isko · BU Student Center',
+          : STORE_PICKUP_LABEL,
     },
     raw: row,
   }
@@ -984,7 +985,7 @@ function Orders() {
             <div className="flex items-center justify-between text-gray-600">
               <span className="text-gray-400 font-medium">Pickup Location:</span>
               <span className="font-semibold text-gray-900 text-right">
-                {pickupQrTarget?.fulfillment?.location || 'Tindahan ni Isko · BU Student Center'}
+                {pickupQrTarget?.fulfillment?.location || STORE_PICKUP_LABEL}
               </span>
             </div>
             <div className="flex items-center justify-between text-gray-600">

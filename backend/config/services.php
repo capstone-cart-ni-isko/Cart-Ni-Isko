@@ -78,8 +78,8 @@ return [
             ? rtrim(env('RENDER_EXTERNAL_URL'), '/') . '/api/delivery/webhook' : null),
         // Pickup point (Tindahan ni Isko, Bicol University, Rizal Ave, Legazpi)
         // when the store_lat / store_lng settings are not filled in.
-        'store_lat'    => (float) env('LALAMOVE_STORE_LAT', 13.1440608),
-        'store_lng'    => (float) env('LALAMOVE_STORE_LNG', 123.7228153),
+        'store_lat'    => (float) env('LALAMOVE_STORE_LAT', 13.1424058),
+        'store_lng'    => (float) env('LALAMOVE_STORE_LNG', 123.7215421),
     ],
 
     /*

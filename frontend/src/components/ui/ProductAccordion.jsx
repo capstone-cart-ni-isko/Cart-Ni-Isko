@@ -37,8 +37,8 @@ export default function ProductAccordion({ details = {}, preOrder = false }) {
       content:
         details.shippingReturns ||
         (preOrder
-          ? 'Free store pickup at BU Student Center once batch production finishes. Courier delivery options available at checkout with real-time SMS updates. 7-day replacement guaranteed for defective or incorrect items.'
-          : 'Free store pickup at BU Student Center (Mon-Fri 9AM-4PM). Albay delivery in 1-2 days; Nationwide delivery in 3-5 days. 7-day return/exchange window.'),
+          ? 'Free store pickup at BU Student Union Center once batch production finishes. Courier delivery options available at checkout with real-time SMS updates. 7-day replacement guaranteed for defective or incorrect items.'
+          : 'Free store pickup at BU Student Union Center (Mon-Fri 9AM-4PM). Albay delivery in 1-2 days; Nationwide delivery in 3-5 days. 7-day return/exchange window.'),
     },
   ]
 

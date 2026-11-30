@@ -946,19 +946,35 @@ class OrdersAPI extends Controller
     /** Look the method up from PayMongo when the cache does not have it yet. */
     private function lookupPayMethod(Order $order): ?string
     {
+        return self::resolvePayMethodForOrder($order);
+    }
+
+    /**
+     * The wallet or card an online order was paid with. The method lives only
+     * in the cache, which a cache clear or a redeploy empties, so when it is
+     * missing PayMongo is asked once and the answer cached again. Meant for a
+     * single order being opened - never call it for a whole list.
+     */
+    public static function resolvePayMethodForOrder(Order $order): ?string
+    {
         $cached = self::cachedPayMethodForOrder((int) $order->ord_id);
         if ($cached !== null) {
             return $cached;
         }
 
-        if (! PayMongoService::isConfigured() || ! $order->pay_reference) {
+        $reference = trim((string) $order->pay_reference);
+        if (! PayMongoService::isConfigured() || $reference === '' || (float) $order->pay_received <= 0) {
             return null;
         }
 
         // Only a short extra round trip: the receipt must not wait on PayMongo
-        // longer than necessary just to name the wallet.
-        $session = (new PayMongoService())->retrieveCheckoutSession((string) $order->pay_reference, 6);
-        $method = PayMongoService::paymentMethod($session);
+        // longer than necessary just to name the wallet. A paid order keeps the
+        // payment id (`pay_...`); an older one may still hold the session id.
+        $service = new PayMongoService();
+        $payload = str_starts_with($reference, 'pay_')
+            ? $service->retrievePayment($reference, 6)
+            : $service->retrieveCheckoutSession($reference, 6);
+        $method = PayMongoService::paymentMethod($payload);
 
         if ($method !== null) {
             self::rememberPayMethodForOrder((int) $order->ord_id, $method);
@@ -2586,7 +2602,7 @@ class OrdersAPI extends Controller
         return [
             'address' => (string) $this->settingValue(
                 'store_address',
-                'Tindahan ni Isko, Bicol University, Legazpi City, Albay'
+                'Tindahan ni Isko, Bicol University Student Union Center Building (BU-SUC) 1st Floor, Daraga, Albay, Bicol Region, Philippines'
             ),
             'lat' => $this->settingValue('store_lat', null) ?: config('services.lalamove.store_lat'),
             'lng' => $this->settingValue('store_lng', null) ?: config('services.lalamove.store_lng'),

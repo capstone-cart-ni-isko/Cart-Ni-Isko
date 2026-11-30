@@ -95,7 +95,7 @@ export default function DigitalReceipt({ order, customer = '', alwaysShow = fals
         )}
         <Row label="TOTAL" value={formatPrice(total)} strong />
         <Row label="Payment" value={paymentMethodLabel(order.pay_method)} />
-        {order.pay_given != null && <Row label="Amount received" value={formatPrice(order.pay_given)} />}
+        {order.pay_given != null && <Row label="Amount paid" value={formatPrice(order.pay_given)} />}
         {order.pay_change != null && <Row label="Change" value={formatPrice(order.pay_change)} />}
         {order.pay_ref && <Row label="Ref" value={order.pay_ref} />}
       </div>

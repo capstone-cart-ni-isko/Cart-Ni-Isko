@@ -247,7 +247,7 @@ function defaultPresentation(row, category) {
       material: row.prod_desc || 'Official Tindahan ni Isko merchandise.',
       sizeFit: isApparel ? 'True to size collegiate fit.' : 'One size.',
       care: 'Follow the care label. Wash inside out with like colors.',
-      shippingReturns: 'Store pickup at BU Student Center or courier delivery across Albay & nationwide. 7-day replacement for defects or sizing issues.',
+      shippingReturns: 'Store pickup at BU Student Union Center or courier delivery across Albay & nationwide. 7-day replacement for defects or sizing issues.',
     },
     rating: 0,
     reviewCount: 0,

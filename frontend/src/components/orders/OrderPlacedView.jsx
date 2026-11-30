@@ -5,6 +5,7 @@ import logo from '../../assets/icons/brand/Tindahan ni Isko Logo (Transparent).s
 import paymongoLogo from '../../assets/icons/brand/paymongo-logo.png'
 import { variationText } from '../../utils/variation.js'
 import { canGoBackInApp } from '../../utils/navigation.js'
+import { STORE_LOCATION } from '../../data/storeLocation.js'
 
 function formatDateTime(value, withTime = true) {
   if (!value) return null
@@ -210,7 +211,7 @@ function OrderPlacedView({ order, payRef, customerName, paymentMethod, confirmed
         ) : (
           <>
             <p className="font-semibold text-gray-900 pt-1">Tindahan ni Isko Physical Store</p>
-            <p className="text-xs text-gray-600">Bicol University Student Center Building</p>
+            <p className="text-xs text-gray-600">{STORE_LOCATION.address}</p>
             {order?.appoint_start && (
               <div className="pt-1 flex items-center gap-1.5 text-xs text-slate-700 font-medium">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-3.5 h-3.5 text-brand-orange">

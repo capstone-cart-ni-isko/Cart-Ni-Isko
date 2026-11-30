@@ -918,7 +918,7 @@ export default function AdminProductDetail() {
                     rows={3}
                     value={editShippingReturns}
                     onChange={(e) => setEditShippingReturns(e.target.value)}
-                    placeholder="e.g. Store pickup at BU Student Center or courier delivery nationwide."
+                    placeholder="e.g. Store pickup at BU Student Union Center or courier delivery nationwide."
                     className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-orange focus:ring-1 focus:ring-brand-orange transition-all"
                   />
                 </div>

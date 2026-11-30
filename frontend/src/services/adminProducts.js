@@ -90,7 +90,7 @@ function productDetails(row, category) {
     care: pick('care', 'Wash cold inside out with similar colors. Avoid harsh bleach.'),
     shippingReturns: pick(
       'shippingReturns',
-      'Store pickup at BU Student Center or courier delivery across Albay & nationwide.'
+      'Store pickup at BU Student Union Center or courier delivery across Albay & nationwide.'
     ),
   }
 }

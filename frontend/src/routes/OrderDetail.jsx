@@ -34,6 +34,8 @@ import OrderReviewModal from '../components/orders/OrderReviewModal.jsx'
 import { canReviewOrder } from '../services/reviews.js'
 import { appointmentStatusLabel } from '../services/appointments.js'
 import { variationParts } from '../utils/variation.js'
+import StoreLocationModal, { PickupLocationBox } from '../components/orders/StoreLocationModal.jsx'
+import { STORE_PICKUP_LABEL } from '../data/storeLocation.js'
 
 const RECEIVING = ['TO CLAIM', 'IN TRANSIT', 'TO RECEIVE']
 const CAN_CANCEL = ['AWAITING PAYMENT', 'TO PROCESS']
@@ -72,6 +74,19 @@ function formatStamp(value) {
 }
 
 /** Normalise the tracking payload into timeline steps (shape is unconfirmed). */
+/** "Nov 30, 2026 · 3:40 – 3:50 PM" when both ends fall on the same day. */
+function formatWindow(startValue, endValue) {
+  const start = startValue ? parseDate(startValue) : null
+  const end = endValue ? parseDate(endValue) : null
+  if (!start) return null
+  if (!end || start.toDateString() !== end.toDateString()) {
+    return `${formatStamp(startValue)} – ${end ? formatStamp(endValue) : '—'}`
+  }
+  const day = start.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+  const time = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return `${day} · ${time(start)} – ${time(end)}`
+}
+
 function parseTimeline(res) {
   const d = res?.data ?? res ?? null
   const list = Array.isArray(d)
@@ -109,6 +124,7 @@ function OrderDetail() {
   // null | 'delivery' (FLOW-ORD_CLAIM-07) | 'pickup' (FLOW-ORD_CLAIM-01)
   const [scanMode, setScanMode] = useState(null)
   const [reviewOpen, setReviewOpen] = useState(false)
+  const [mapOpen, setMapOpen] = useState(false)
 
   /* The screen must never blank itself while it refreshes.
      `orderRef` holds the order that is on screen, `loadedIdRef` the one that
@@ -381,8 +397,7 @@ function OrderDetail() {
   // was due, what the customer tendered and the change returned.
   const pay = paymentSummary(order.raw || {})
   const appointment = {
-    start: formatStamp(order.raw?.appoint_start),
-    end: formatStamp(order.raw?.appoint_end),
+    window: formatWindow(order.raw?.appoint_start, order.raw?.appoint_end),
     status: order.raw?.appoint_status ? appointmentStatusLabel(order.raw.appoint_status) : null,
     closed: formatStamp(order.raw?.appoint_closed),
   }
@@ -410,30 +425,20 @@ function OrderDetail() {
           {/* Order Identity & Status Banner - stays pinned under the top bar
               so the order's status is always in view while scrolling. */}
           <div className="sticky top-14 z-20 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3 shadow-2xs">
-            <div className="flex items-start justify-between gap-3 flex-wrap">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-base sm:text-lg font-semibold text-gray-900">
-                    Order #{order.id}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleCopyOrderId}
-                    className="p-1 rounded-md text-gray-400 hover:text-brand-orange hover:bg-orange-50 transition-colors cursor-pointer"
-                    title="Copy Order ID"
-                  >
-                    <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                    </svg>
-                  </button>
-                </div>
-                <p className="text-xs text-gray-500 mt-0.5">Placed on {order.date}</p>
-              </div>
-
-              <div className="text-right">
-                <StatusBadge status={order.status} />
-              </div>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <StatusBadge status={order.status} />
+              <button
+                type="button"
+                onClick={handleCopyOrderId}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-gray-500 hover:text-brand-orange hover:bg-orange-50 transition-colors cursor-pointer"
+                title="Copy order number"
+              >
+                <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+                Copy order no.
+              </button>
             </div>
 
             {statusContext && (
@@ -481,7 +486,7 @@ function OrderDetail() {
                     <p className="text-gray-500 leading-relaxed">
                       {isDelivery
                         ? 'The courier scans this code when your order is handed over.'
-                        : 'Present this code together with your student ID to claim your order at Tindahan ni Isko, BU Student Center Ground Floor.'}
+                        : `Present this code together with your student ID to claim your order at ${STORE_PICKUP_LABEL}.`}
                     </p>
                     {isDelivery && ['IN TRANSIT', 'TO RECEIVE'].includes(order.status) && (
                       <>
@@ -559,12 +564,13 @@ function OrderDetail() {
               <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
                 Fulfillment Method
               </h3>
-              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold uppercase tracking-wider">
-                Paid at checkout
-              </span>
             </div>
 
-            <div className="p-3.5 rounded-xl border border-slate-100 bg-slate-50/60 flex items-start gap-3">
+            <PickupLocationBox
+              clickable={!isDelivery}
+              onOpen={() => setMapOpen(true)}
+              className="p-3.5 rounded-xl border border-slate-100 bg-slate-50/60 flex items-start gap-3"
+            >
               <span className="p-2 rounded-xl bg-white border border-slate-200 text-brand-orange shrink-0 mt-0.5 shadow-2xs">
                 {isDelivery ? <TruckIcon className="w-5 h-5" /> : <MapPinIcon className="w-5 h-5" />}
               </span>
@@ -573,17 +579,18 @@ function OrderDetail() {
                   {order.fulfillment?.method || 'Store Pickup'}
                 </strong>
                 <p className="text-gray-600">
-                  {order.fulfillment?.location || 'Tindahan ni Isko · BU Student Center Ground Floor'}
+                  {order.fulfillment?.location || STORE_PICKUP_LABEL}
                 </p>
               </div>
-            </div>
+            </PickupLocationBox>
+            <StoreLocationModal isOpen={mapOpen} onClose={() => setMapOpen(false)} />
 
             {/* Live dispatch stamps: appoint_start/appoint_end for pickup,
                 deliver_expect (ETA) / deliver_end (claim time) for delivery. */}
             {[
               isDelivery
                 ? { label: delivery.booked ? 'Estimated arrival' : 'Expected delivery', value: delivery.delivered ? null : delivery.expect }
-                : { label: 'Claim window', value: appointment.start ? `${appointment.start} – ${appointment.end || '—'}` : null },
+                : { label: 'Claim window', value: appointment.window },
               isDelivery && delivery.booked ? { label: 'Courier booked', value: delivery.booked } : null,
               isDelivery && delivery.pickedUp ? { label: 'Picked up', value: delivery.pickedUp } : null,
               isDelivery && delivery.delivered ? { label: 'Delivered', value: delivery.delivered } : null,
@@ -758,32 +765,23 @@ function OrderDetail() {
             <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">
               Order Financial Summary
             </h3>
-            <div className="flex justify-between text-xs">
-              <span className="text-gray-500">Subtotal</span>
-              <span className="font-semibold text-gray-800">{formatPrice(subtotal)}</span>
-            </div>
-            <div className="flex justify-between text-xs items-center">
-              <span className="text-gray-500">
-                {isDelivery ? 'Delivery fee (LalaMove courier)' : 'Delivery fee (Store Pickup)'}
-              </span>
-              <span className="font-semibold text-gray-800">
-                {!isDelivery
-                  ? 'FREE (Store Pickup)'
-                  : deliveryFee > 0
-                  ? `${formatPrice(deliveryFee)} (Paid)`
-                  : 'Included'}
-              </span>
-            </div>
-            {isDelivery && deliveryFee > 0 && (
-              <p className="text-[10px] text-gray-400 text-right -mt-1">
-                The fee charged for the courier was paid online with this order.
-              </p>
+            {isDelivery && (
+              <>
+                <div className="flex justify-between text-xs">
+                  <span className="text-gray-500">Subtotal</span>
+                  <span className="font-semibold text-gray-800">{formatPrice(subtotal)}</span>
+                </div>
+                <div className="flex justify-between text-xs items-center">
+                  <span className="text-gray-500">Delivery fee (LalaMove courier)</span>
+                  <span className="font-semibold text-gray-800">
+                    {deliveryFee > 0 ? formatPrice(deliveryFee) : 'Included'}
+                  </span>
+                </div>
+                <div className="h-px bg-slate-200 my-1" />
+              </>
             )}
-            <div className="h-px bg-slate-200 my-1" />
             <div className="flex justify-between items-baseline">
-              <span className="font-semibold text-gray-900 text-xs">
-                {deliveryFee > 0 ? 'Order Total' : 'Order Total'}
-              </span>
+              <span className="font-semibold text-gray-900 text-xs">Order Total</span>
               <span className="font-semibold text-brand-orange text-base">
                 {formatPrice(total)}
               </span>
@@ -803,21 +801,17 @@ function OrderDetail() {
                 <span className="font-semibold text-gray-800">{pay.method}</span>
               </div>
               <div className="flex items-center justify-between gap-3 text-xs">
-                <span className="text-gray-500">Amount due</span>
-                <span className="font-semibold text-gray-800">{formatPrice(pay.due)}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3 text-xs">
-                <span className="text-gray-500">Amount received</span>
+                <span className="text-gray-500">Amount paid</span>
                 <span className="font-semibold text-gray-800">
                   {pay.given != null ? formatPrice(pay.given) : 'Not paid yet'}
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-3 text-xs">
-                <span className="text-gray-500">Change</span>
-                <span className="font-semibold text-gray-800">
-                  {pay.change != null ? formatPrice(pay.change) : '—'}
-                </span>
-              </div>
+              {pay.change > 0 && (
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="text-gray-500">Change</span>
+                  <span className="font-semibold text-gray-800">{formatPrice(pay.change)}</span>
+                </div>
+              )}
               <div className="h-px bg-slate-200 my-1" />
               <div className="flex items-start justify-between gap-3 text-xs">
                 <span className="text-gray-500 shrink-0">Payment reference</span>
@@ -836,11 +830,15 @@ function OrderDetail() {
             <p className="text-xs font-semibold text-gray-900">
               {currentUser?.fullName || '—'}
             </p>
-            <p className="text-gray-500">Contact: {currentUser?.phone || currentUser?.email || '—'}</p>
-            <p className="text-gray-500">
-              {currentUser?.college && currentUser.college !== 'N/A' ? currentUser.college : '—'}
-            </p>
-            <p className="text-gray-500">{currentUser?.course || ''}</p>
+            {(currentUser?.phone || currentUser?.email) && (
+              <p className="text-gray-500">Contact: {currentUser.phone || currentUser.email}</p>
+            )}
+            {currentUser?.college && currentUser.college !== 'N/A' && (
+              <p className="text-gray-500">{currentUser.college}</p>
+            )}
+            {currentUser?.course && currentUser.course !== 'N/A' && (
+              <p className="text-gray-500">{currentUser.course}</p>
+            )}
           </div>
 
           {/* Cancel (customer-requested, staff-approved - FLOW-ORD_LIST-04) */}

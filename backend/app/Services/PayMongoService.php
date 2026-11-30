@@ -184,6 +184,32 @@ class PayMongoService
     }
 
     /**
+     * Ask PayMongo for one payment by its `pay_...` id. The paid order keeps
+     * this id as its reference, and the payment names the source it came from
+     * (`gcash`, `paymaya`, `card`, ...).
+     */
+    public function retrievePayment(string $paymentId, int $timeout = 6): array
+    {
+        if (! self::isConfigured() || $paymentId === '') {
+            return [];
+        }
+
+        try {
+            $response = $this->httpClient($timeout)->get($this->baseUrl . '/payments/' . rawurlencode($paymentId));
+        } catch (\Throwable $e) {
+            Log::warning('PayMongo retrievePayment failed', ['error' => $e->getMessage()]);
+
+            return [];
+        }
+
+        if ($response->failed()) {
+            return [];
+        }
+
+        return $response->json()['data'] ?? [];
+    }
+
+    /**
      * The exact PayMongo method a session was paid with.
      *
      * A paid Checkout Session carries its payments; each payment names the

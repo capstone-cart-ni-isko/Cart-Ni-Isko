@@ -795,7 +795,7 @@ function CheckoutPlaceholder() {
         : quoteError
         ? 'Unavailable'
         : 'Calculating…'
-      : 'FREE (Pickup)'
+      : 'No Fee (Pickup)'
 
   return (
     <AppShell showNav={false} className="md:max-w-2xl! lg:max-w-6xl! lg:overflow-visible! md:-mt-8">
@@ -953,7 +953,7 @@ function CheckoutPlaceholder() {
               {methodPickerOpen ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4" role="radiogroup" aria-label="Fulfilment method">
                   {[
-                    { key: 'pickup', title: 'Store Pickup', text: 'Pick up at BU Main Campus Student Center' },
+                    { key: 'pickup', title: 'Store Pickup', text: 'Pick up at the BU Student Union Center (BU-SUC)' },
                     { key: 'delivery', title: 'Courier Delivery', text: 'LalaMove delivery to your saved address' },
                   ].map((option) => {
                     const active = dispatchType === option.key
@@ -986,7 +986,7 @@ function CheckoutPlaceholder() {
                   </p>
                   <p className="text-sm text-gray-500 mt-0.5">
                     {dispatchType === 'pickup'
-                      ? 'Pick up at BU Main Campus Student Center — choose a claim slot below.'
+                      ? 'Pick up at the BU Student Union Center (BU-SUC), 1st Floor — choose a claim slot below.'
                       : 'Courier delivery to your chosen address.'}
                   </p>
                 </div>
@@ -1010,7 +1010,6 @@ function CheckoutPlaceholder() {
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-slate-900 leading-tight">Pickup slot selected</p>
                           <p className="text-xs text-brand-orange font-medium mt-0.5">{pickupSlotLabel}</p>
-                          <p className="text-[11px] text-slate-400 mt-0.5">Claimed with your order at checkout</p>
                         </div>
                       </div>
                       <button
@@ -1258,11 +1257,6 @@ function CheckoutPlaceholder() {
             <div className="rounded-xl bg-orange-50/80 px-4 py-4 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-lg font-semibold text-gray-900">Total</p>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  {dispatchType === 'delivery' && deliveryFee > 0
-                    ? `Includes ₱${deliveryFee.toFixed(2)} delivery fee${feeSource === 'lalamove' ? ' (LalaMove)' : ''}`
-                    : 'Amount to be charged via PayMongo'}
-                </p>
               </div>
               <span className="text-2xl font-bold text-brand-orange shrink-0">
                 ₱{totalDue.toFixed(2)}
