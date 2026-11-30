@@ -164,6 +164,8 @@ Route::middleware('auth:api')->group(function () {
     // exactly as it did before the role gate was added. Gating it to admins
     // locked customers and staff out of their own scan flows.
     Route::post('/tracking/scan', [OrdersAPI::class, 'scanCode'])->middleware('throttle:30,1');
+    // Read-only: what a scanned code belongs to, shown to staff before the hand-over.
+    Route::post('/tracking/preview', [OrdersAPI::class, 'previewScan'])->middleware('throttle:60,1');
 
     // Access API Routes
     Route::post('/access/flag', [SystemAPI::class, 'flagIrregularity'])->middleware('role:staff');

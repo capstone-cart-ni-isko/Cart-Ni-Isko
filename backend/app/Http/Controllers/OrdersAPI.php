@@ -4389,40 +4389,16 @@ class OrdersAPI extends Controller
 
             $this->sweepExpiredPickups();
 
-            $order = null;
-            $delivery = null;
-            $appointment = null;
-            $viaDeliveryQr = false;
+            [
+                'order'       => $order,
+                'delivery'    => $delivery,
+                'appointment' => $appointment,
+                'viaDelivery' => $viaDeliveryQr,
+                'visit'       => $visit,
+            ] = $this->resolveScannedCode($code, $user);
 
-            $candidateDelivery = Delivery::where('deliver_qr', $code)->first();
-            if ($candidateDelivery) {
-                $viaDeliveryQr = true;
-                $delivery = $candidateDelivery;
-                $order = $this->resolveDeliveryOrder($candidateDelivery, $user);
-            }
-
-            if (! $order) {
-                $candidateAppointment = Visit::where('appoint_qr', $code)->first();
-                if ($candidateAppointment) {
-                    $appointment = $candidateAppointment;
-                    $candidatePickup = Pickup::where('appoint_id', $candidateAppointment->appoint_id)->first();
-                    $order = $candidatePickup ? Order::find($candidatePickup->ord_id) : null;
-
-                    if (! $candidatePickup && ! $order) {
-                        return $this->completeVisit($json, $candidateAppointment, $byLabel, $isEmployee);
-                    }
-                }
-            }
-
-            if (! $order && $code !== '') {
-                $order = Order::where('pay_reference', $code)->first();
-            }
-
-            if (! $order && preg_match('/^CNI-ORDER-(\d+)\./', $code, $matched)) {
-                $candidate = Order::find((int) $matched[1]);
-                if ($candidate && hash_equals($this->orderQr($candidate), $code)) {
-                    $order = $candidate;
-                }
+            if ($visit) {
+                return $this->completeVisit($json, $visit, $byLabel, $isEmployee);
             }
 
             if (! $order) {
@@ -4463,6 +4439,181 @@ class OrdersAPI extends Controller
                 'error'   => $e->getMessage(),
             ], 500);
         }
+    }
+
+    /**
+     * Find what a scanned code points at, without changing anything: the
+     * order (by delivery QR, pickup appointment QR, payment reference or the
+     * signed CNI-ORDER code) or, for a store-visit booking, the visit itself.
+     *
+     * @return array{order: ?Order, delivery: ?Delivery, appointment: ?Visit, viaDelivery: bool, visit: ?Visit}
+     */
+    private function resolveScannedCode(string $code, $user): array
+    {
+        $order = null;
+        $delivery = null;
+        $appointment = null;
+        $viaDelivery = false;
+
+        $candidateDelivery = Delivery::where('deliver_qr', $code)->first();
+        if ($candidateDelivery) {
+            $viaDelivery = true;
+            $delivery = $candidateDelivery;
+            $order = $this->resolveDeliveryOrder($candidateDelivery, $user);
+        }
+
+        if (! $order) {
+            $candidateAppointment = Visit::where('appoint_qr', $code)->first();
+            if ($candidateAppointment) {
+                $appointment = $candidateAppointment;
+                $candidatePickup = Pickup::where('appoint_id', $candidateAppointment->appoint_id)->first();
+                $order = $candidatePickup ? Order::find($candidatePickup->ord_id) : null;
+
+                if (! $candidatePickup && ! $order) {
+                    return ['order' => null, 'delivery' => null, 'appointment' => $candidateAppointment, 'viaDelivery' => false, 'visit' => $candidateAppointment];
+                }
+            }
+        }
+
+        if (! $order && $code !== '') {
+            $order = Order::where('pay_reference', $code)->first();
+        }
+
+        if (! $order && preg_match('/^CNI-ORDER-(\d+)\./', $code, $matched)) {
+            $candidate = Order::find((int) $matched[1]);
+            if ($candidate && hash_equals($this->orderQr($candidate), $code)) {
+                $order = $candidate;
+            }
+        }
+
+        return ['order' => $order, 'delivery' => $delivery, 'appointment' => $appointment, 'viaDelivery' => $viaDelivery, 'visit' => null];
+    }
+
+    /**
+     * POST /tracking/preview - what a scanned code belongs to, so staff can
+     * check the customer and items before handing anything over. Read-only:
+     * the hand-over itself is POST /tracking/scan with the same code.
+     */
+    public function previewScan(Request $json)
+    {
+        $validator = (new DatabaseAPI())->scanCode($json);
+        if ($validator) return $validator;
+
+        try {
+            $employee = $json->user('api');
+            if (! $this->isEmployee($employee)) {
+                return response()->json(['success' => false, 'message' => 'Employee access is required.'], 403);
+            }
+
+            $code = trim((string) $json->input('code'));
+            ['order' => $order, 'delivery' => $delivery, 'appointment' => $appointment, 'visit' => $visit]
+                = $this->resolveScannedCode($code, $employee);
+
+            if ($visit) {
+                $customer = (int) $visit->cust_id > 0 ? Customer::find((int) $visit->cust_id) : null;
+                $final = (string) $visit->appoint_status;
+                $closed = $visit->appoint_closed !== null || in_array($final, ['done', 'absent', 'cancelled'], true);
+
+                return response()->json([
+                    'success' => true,
+                    'data' => [
+                        'kind'        => 'visit',
+                        'claimable'   => ! $closed,
+                        'reason'      => ! $closed ? null : ($final === 'absent'
+                            ? 'This store visit was already marked as a no-show.'
+                            : 'This store visit has already been ' . ($final === 'done' ? 'completed' : ($final !== '' ? $final : 'closed')) . '.'),
+                        'customer'    => $this->scanPreviewCustomer($customer),
+                        'appointment' => [
+                            'start'  => $visit->appoint_start,
+                            'end'    => $visit->appoint_end,
+                            'status' => $visit->appoint_status,
+                        ],
+                    ],
+                ], 200);
+            }
+
+            if (! $order) {
+                $this->logScanAttempt($employee, $code, false, 'preview: no matching order');
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'QR code does not match any active order',
+                ], 404);
+            }
+
+            $order->loadMissing(['items.bag.prodvar.product', 'pickup.appointment', 'delivery']);
+            $this->logEmployee((int) $employee->emp_id, 'view', 'tracking/preview order #' . $order->ord_id);
+
+            $delivery = $delivery ?? $order->delivery ?? $this->deliveryForOrder($order);
+            $isDelivery = $delivery !== null && ! $order->pickup;
+            $appointment = $appointment ?? $order->pickup?->appointment;
+            $customer = (int) $order->cust_id > 0 ? Customer::find((int) $order->cust_id) : null;
+            $status = (string) $order->ord_status;
+
+            $reason = $isDelivery
+                ? (in_array($status, ['received', 'cancelled', 'returned', 'refunded'], true)
+                    ? 'Order is ' . $status . ' and cannot be handed over.'
+                    : null)
+                : $this->unclaimableReason($order);
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'kind'        => $isDelivery ? 'delivery' : 'pickup',
+                    'ord_id'      => (int) $order->ord_id,
+                    'ord_tag'     => $order->ord_tag,
+                    'ord_status'  => $status,
+                    'ord_created' => $order->ord_created,
+                    'ord_amount'  => (float) $order->ord_amount,
+                    'pay_received' => (float) $order->pay_received,
+                    'pay_method'  => self::payMethodForOrder($order),
+                    'claimable'   => $reason === null,
+                    'reason'      => $reason,
+                    'customer'    => $this->scanPreviewCustomer($customer),
+                    'items'       => $order->items->map(function (Item $item) {
+                        $bag = $item->bag;
+                        $prodvar = $bag?->prodvar;
+                        $product = $prodvar?->product;
+                        $images = $product?->prod_images;
+                        $qty = (int) ($bag?->bag_qty ?? 0);
+
+                        return [
+                            'name'      => $product?->prod_name ?? 'Item',
+                            'variation' => $prodvar?->prodvar_name,
+                            'qty'       => $qty,
+                            'amount'    => round((float) ($bag?->bag_amount ?? 0) * $qty, 2),
+                            'image'     => $prodvar?->prodvar_pic ?: (is_array($images) ? ($images[0] ?? null) : null),
+                        ];
+                    })->values()->all(),
+                    'appointment' => $appointment ? [
+                        'start'  => $appointment->appoint_start,
+                        'end'    => $appointment->appoint_end,
+                        'status' => $appointment->appoint_status,
+                    ] : null,
+                    'delivery_address' => $isDelivery ? ($delivery->deliver_address ?? null) : null,
+                ],
+            ], 200);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to look up the scanned code',
+                'error'   => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /** The customer details staff check before a hand-over. */
+    private function scanPreviewCustomer(?Customer $customer): array
+    {
+        return [
+            'name'    => $this->customerDisplayName($customer),
+            'phone'   => $customer?->cust_phone,
+            'email'   => $customer?->cust_email,
+            'type'    => $customer?->cust_categ,
+            'college' => $customer?->cust_college,
+            'avatar'  => $customer?->cust_avatar,
+        ];
     }
 
     private function completeDelivery(Request $json, Order $order, ?Delivery $delivery, string $byLabel, bool $isEmployee)

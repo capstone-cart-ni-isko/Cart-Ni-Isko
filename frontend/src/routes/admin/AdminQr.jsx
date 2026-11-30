@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import QRScanner from '../../components/ui/QRScanner.jsx'
 import BackButton from '../../components/ui/BackButton.jsx'
 import { useToast } from '../../hooks/useToast.js'
 import { useAdmin } from '../../hooks/useAdmin.js'
 import { empIsStaff, empHomePath } from '../../components/admin/schema.js'
-import { scanQr } from '../../services/tracking.js'
+import { previewQr, scanQr } from '../../services/tracking.js'
+import ScanOrderModal from '../../components/admin/ScanOrderModal.jsx'
 import { canGoBackInApp } from '../../utils/navigation.js'
 
 /**
@@ -22,6 +23,11 @@ export default function AdminQr() {
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [lastScan, setLastScan] = useState(null) // { ok, code, message }
+  // The scanned code's order, shown for checking before the hand-over.
+  const [check, setCheck] = useState(null) // { code, loading, error, preview }
+  // Read inside the scan callback: while a code is being checked, the camera
+  // keeps running but further reads are ignored.
+  const checkingRef = useRef(false)
 
   /** Back button / Esc: return to where the employee came from, else home. */
   const handleBack = useCallback(() => {
@@ -31,31 +37,54 @@ export default function AdminQr() {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape') handleBack()
+      // While the scanned-order popup is open, Escape closes the popup only.
+      if (e.key === 'Escape' && !checkingRef.current) handleBack()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [handleBack])
 
-  const handleScan = useCallback(
-    async (code) => {
-      if (busy) return
-      setBusy(true)
-      try {
-        const res = await scanQr(code, 'employee')
-        const message = res?.message || 'Code accepted.'
-        setLastScan({ ok: true, code, message })
-        showToast(message, 'success')
-      } catch (err) {
-        const message = err?.message || 'This code could not be processed.'
-        setLastScan({ ok: false, code, message })
-        showToast(message, 'error')
-      } finally {
-        setBusy(false)
-      }
-    },
-    [busy, showToast]
-  )
+  // A scan never claims anything by itself: the popup opens at once with
+  // the order behind the code, and only "Confirm" hands it over.
+  const handleScan = useCallback(async (code) => {
+    if (checkingRef.current) return
+    checkingRef.current = true
+    setCheck({ code, loading: true, error: '', preview: null })
+    try {
+      const preview = await previewQr(code)
+      setCheck((c) => (c && c.code === code ? { ...c, loading: false, preview } : c))
+    } catch (err) {
+      const message = err?.message || 'This code could not be read.'
+      setCheck((c) => (c && c.code === code ? { ...c, loading: false, error: message } : c))
+      setLastScan({ ok: false, code, message })
+    }
+  }, [])
+
+  const closeCheck = useCallback(() => {
+    if (busy) return
+    setCheck(null)
+    checkingRef.current = false
+  }, [busy])
+
+  const confirmHandOver = useCallback(async () => {
+    if (!check?.code || busy) return
+    setBusy(true)
+    try {
+      const res = await scanQr(check.code, 'employee')
+      const message = res?.message || 'Code accepted.'
+      setLastScan({ ok: true, code: check.code, message })
+      showToast(message, 'success')
+      setCheck(null)
+      checkingRef.current = false
+    } catch (err) {
+      const message = err?.message || 'This code could not be processed.'
+      setLastScan({ ok: false, code: check.code, message })
+      showToast(message, 'error')
+      setCheck((c) => (c ? { ...c, error: message, preview: null } : c))
+    } finally {
+      setBusy(false)
+    }
+  }, [check, busy, showToast])
 
   // Staff has no QR capability (rule 33/41): three layers redirect them away
   // from this screen - the hidden ribbon icon, the role guard on /admin/qr in
@@ -85,7 +114,7 @@ export default function AdminQr() {
               <div className="min-w-0">
                 <h2 className="text-sm font-bold text-slate-900 dark:text-[var(--ink)] truncate">QR Code Scanner</h2>
                 <p className="text-[11px] text-slate-500 dark:text-[var(--muted)] truncate">
-                  {busy ? 'Verifying QR code…' : 'Center the QR code in the viewfinder'}
+                  {check?.loading ? 'Checking code…' : busy ? 'Saving…' : 'Center the QR code in the viewfinder'}
                 </p>
               </div>
             </div>
@@ -132,6 +161,16 @@ export default function AdminQr() {
             )}
           </div>
         </section>
+
+        <ScanOrderModal
+          isOpen={!!check}
+          loading={!!check?.loading}
+          error={check?.error || ''}
+          preview={check?.preview || null}
+          confirming={busy}
+          onConfirm={confirmHandOver}
+          onClose={closeCheck}
+        />
     </div>
   )
 }

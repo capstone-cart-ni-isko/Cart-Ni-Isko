@@ -27,3 +27,13 @@ export function closeTrack(trackId, trackType) {
 export function scanQr(code, scannedBy = '') {
   return apiPost('/tracking/scan', { code, scanned_by: scannedBy })
 }
+
+/**
+ * POST /tracking/preview - what a scanned code belongs to (order, customer,
+ * items, pickup slot) without changing anything. Staff check it, then hand
+ * over with scanQr(code, 'employee').
+ */
+export async function previewQr(code) {
+  const res = await apiPost('/tracking/preview', { code })
+  return res?.data || null
+}
