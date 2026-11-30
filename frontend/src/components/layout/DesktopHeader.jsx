@@ -300,7 +300,8 @@ function DesktopHeader() {
           }`}
         >
           {currentUser ? (
-            <div className="flex items-center gap-1.5 lg:gap-2 text-gray-700 shrink-0">
+            // p-1: room for the focus ring inside the clipped ribbon.
+            <div className="flex items-center gap-1.5 lg:gap-2 text-gray-700 shrink-0 p-1">
               {ribbon.map(({ to, label, icon: Glyph, src, badge, active }) => {
                 const on = isOn({ to, active })
                 return (

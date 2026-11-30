@@ -4,7 +4,7 @@ import AdminLayout from '../../components/admin/AdminLayout.jsx'
 import Segmented from '../../components/admin/kit/Segmented.jsx'
 import BroadcastNotificationDrawer from '../../components/admin/BroadcastNotificationDrawer.jsx'
 import Modal from '../../components/ui/Modal.jsx'
-import NotificationCard, { inferNotificationDetails } from '../../components/ui/NotificationCard.jsx'
+import NotificationCard, { inferNotificationDetails, NOTIF_TONES } from '../../components/ui/NotificationCard.jsx'
 import { useAdmin } from '../../hooks/useAdmin.js'
 import { useToast } from '../../hooks/useToast.js'
 import { fetchAccounts } from '../../services/accounts.js'
@@ -89,10 +89,8 @@ function mapNotification(row, index) {
     details.title = 'Cancellation Requested'
     details.tag = 'Cancel Request'
     details.icon = 'alert'
-    details.iconBg =
-      'bg-rose-50 text-rose-600 border-rose-200/80 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-800/60'
-    details.tagClass =
-      'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60'
+    details.iconBg = NOTIF_TONES.rose
+    details.tagClass = NOTIF_TONES.rose
   }
 
   return {

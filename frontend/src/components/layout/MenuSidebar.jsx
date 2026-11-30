@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useTheme } from '../../context/ThemeContext.jsx'
@@ -122,7 +123,9 @@ function MenuSidebar() {
       : []),
   ]
 
-  return (
+  // Portalled to <body> so no page wrapper's stacking context can put the
+  // header above the drawer.
+  return createPortal(
     <>
       <button
         type="button"
@@ -177,7 +180,8 @@ function MenuSidebar() {
         cancelText="Cancel"
         isDestructive
       />
-    </>
+    </>,
+    document.body
   )
 }
 

@@ -1,86 +1,236 @@
 /* eslint-disable react-refresh/only-export-components */
 
 /**
- * Universal SVG icons for notification categories across customer & admin portals.
+ * Notification icon set: one library's geometry (Lucide, drawn inline like
+ * the rest of the app's icons in Icons.jsx), outline only, round caps and
+ * joins, one stroke weight.
+ *
+ * Optical sizing: every glyph renders in the same 20px box, but wide or dense
+ * glyphs (truck, receipt, QR code, calendar) read heavier than a circle at
+ * the same size, so each carries a scale. The stroke is divided by that scale,
+ * so every icon keeps the same visible line weight.
  */
+const NOTIF_STROKE = 1.85
+
+const NOTIF_GLYPHS = {
+  box: {
+    scale: 0.96,
+    body: (
+      <>
+        <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+        <path d="M12 22V12" />
+        <path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7" />
+        <path d="m7.5 4.27 9 5.15" />
+      </>
+    ),
+  },
+  'package-check': {
+    scale: 0.96,
+    body: (
+      <>
+        <path d="m16 16 2 2 4-4" />
+        <path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14" />
+        <path d="m7.5 4.27 9 5.15" />
+        <polyline points="3.29 7 12 12 20.71 7" />
+        <line x1="12" x2="12" y1="22" y2="12" />
+      </>
+    ),
+  },
+  'credit-card': {
+    scale: 0.94,
+    body: (
+      <>
+        <rect width="20" height="14" x="2" y="5" rx="2" />
+        <line x1="2" x2="22" y1="10" y2="10" />
+      </>
+    ),
+  },
+  qr: {
+    scale: 0.88,
+    body: (
+      <>
+        <rect width="5" height="5" x="3" y="3" rx="1" />
+        <rect width="5" height="5" x="16" y="3" rx="1" />
+        <rect width="5" height="5" x="3" y="16" rx="1" />
+        <path d="M21 16h-3a2 2 0 0 0-2 2v3" />
+        <path d="M21 21v.01" />
+        <path d="M12 7v3a2 2 0 0 1-2 2H7" />
+        <path d="M3 12h.01" />
+        <path d="M12 3h.01" />
+        <path d="M12 16v.01" />
+        <path d="M16 12h1" />
+        <path d="M21 12v.01" />
+        <path d="M12 21v-1" />
+      </>
+    ),
+  },
+  truck: {
+    scale: 0.92,
+    body: (
+      <>
+        <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" />
+        <path d="M15 18H9" />
+        <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14" />
+        <circle cx="17" cy="18" r="2" />
+        <circle cx="7" cy="18" r="2" />
+      </>
+    ),
+  },
+  calendar: {
+    scale: 0.92,
+    body: (
+      <>
+        <path d="M8 2v4" />
+        <path d="M16 2v4" />
+        <rect width="18" height="18" x="3" y="4" rx="2" />
+        <path d="M3 10h18" />
+      </>
+    ),
+  },
+  'calendar-check': {
+    scale: 0.92,
+    body: (
+      <>
+        <path d="M8 2v4" />
+        <path d="M16 2v4" />
+        <rect width="18" height="18" x="3" y="4" rx="2" />
+        <path d="M3 10h18" />
+        <path d="m9 16 2 2 4-4" />
+      </>
+    ),
+  },
+  alert: {
+    scale: 1,
+    body: (
+      <>
+        <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+        <path d="M12 9v4" />
+        <path d="M12 17h.01" />
+      </>
+    ),
+  },
+  megaphone: {
+    scale: 0.96,
+    body: (
+      <>
+        <path d="m3 11 18-5v12L3 14v-3z" />
+        <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
+      </>
+    ),
+  },
+  bag: {
+    scale: 0.92,
+    body: (
+      <>
+        <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+        <path d="M3 6h18" />
+        <path d="M16 10a4 4 0 0 1-8 0" />
+      </>
+    ),
+  },
+  'check-circle': {
+    scale: 1,
+    body: (
+      <>
+        <circle cx="12" cy="12" r="10" />
+        <path d="m9 12 2 2 4-4" />
+      </>
+    ),
+  },
+  receipt: {
+    scale: 0.9,
+    body: (
+      <>
+        <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
+        <path d="M14 8H8" />
+        <path d="M16 12H8" />
+        <path d="M13 16H8" />
+      </>
+    ),
+  },
+  'clock-alert': {
+    scale: 1,
+    body: (
+      <>
+        <path d="M12 6v6l4 2" />
+        <path d="M16 21.16a10 10 0 1 1 5-13.516" />
+        <path d="M20 11.5v6" />
+        <path d="M20 21.5h.01" />
+      </>
+    ),
+  },
+  'x-circle': {
+    scale: 1,
+    body: (
+      <>
+        <circle cx="12" cy="12" r="10" />
+        <path d="m15 9-6 6" />
+        <path d="m9 9 6 6" />
+      </>
+    ),
+  },
+  star: {
+    scale: 0.98,
+    body: (
+      <path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" />
+    ),
+  },
+  key: {
+    scale: 0.96,
+    body: (
+      <>
+        <path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4" />
+        <path d="m21 2-9.6 9.6" />
+        <circle cx="7.5" cy="15.5" r="5.5" />
+      </>
+    ),
+  },
+  bell: {
+    scale: 0.96,
+    body: (
+      <>
+        <path d="M10.268 21a2 2 0 0 0 3.464 0" />
+        <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />
+      </>
+    ),
+  },
+}
+
 export function NotifIcon({ icon, className = 'w-5 h-5' }) {
-  switch (icon) {
-    case 'box':
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-          <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-          <line x1="12" y1="22.08" x2="12" y2="12" />
-        </svg>
-      )
-    case 'credit-card':
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-          <rect x="2" y="5" width="20" height="14" rx="2" />
-          <line x1="2" y1="10" x2="22" y2="10" />
-          <circle cx="7" cy="15" r="1" fill="currentColor" />
-        </svg>
-      )
-    case 'qr':
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-          <rect x="3" y="3" width="7" height="7" rx="1" />
-          <rect x="14" y="3" width="7" height="7" rx="1" />
-          <rect x="3" y="14" width="7" height="7" rx="1" />
-          <path d="M14 14h3v3h-3z" />
-          <path d="M20 14v3h-3" />
-          <path d="M14 20h7" />
-        </svg>
-      )
-    case 'truck':
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-          <rect x="1" y="3" width="15" height="13" rx="1" />
-          <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
-          <circle cx="5.5" cy="18.5" r="2.5" />
-          <circle cx="18.5" cy="18.5" r="2.5" />
-        </svg>
-      )
-    case 'calendar':
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-          <rect x="3" y="4" width="18" height="18" rx="2" />
-          <line x1="16" y1="2" x2="16" y2="6" />
-          <line x1="8" y1="2" x2="8" y2="6" />
-          <line x1="3" y1="10" x2="21" y2="10" />
-        </svg>
-      )
-    case 'alert':
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-          <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-          <line x1="12" y1="9" x2="12" y2="13" />
-          <line x1="12" y1="17" x2="12.01" y2="17" />
-        </svg>
-      )
-    case 'megaphone':
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-          <path d="m3 11 18-5v12L3 14v-3z" />
-          <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
-        </svg>
-      )
-    case 'bag':
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-          <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
-          <line x1="3" y1="6" x2="21" y2="6" />
-          <path d="M16 10a4 4 0 0 1-8 0" />
-        </svg>
-      )
-    default:
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-        </svg>
-      )
-  }
+  const glyph = NOTIF_GLYPHS[icon] || NOTIF_GLYPHS.bell
+  const { scale } = glyph
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={NOTIF_STROKE / scale}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <g transform={scale === 1 ? undefined : `translate(12 12) scale(${scale}) translate(-12 -12)`}>
+        {glyph.body}
+      </g>
+    </svg>
+  )
+}
+
+/**
+ * Colour tokens for the icon tile, one scale for every kind: background 50,
+ * border 200, stroke 600 - or the "strong" step (100 / 300 / 700) for the
+ * shade that has to stand out. Theme orange and blue, plus green and red.
+ */
+export const NOTIF_TONES = {
+  // Needs the customer to act.
+  ready: 'bg-orange-100 border-orange-300 text-orange-700 dark:bg-orange-950/70 dark:border-orange-700/70 dark:text-orange-300',
+  orange: 'bg-orange-50 border-orange-200 text-orange-600 dark:bg-orange-950/40 dark:border-orange-800/60 dark:text-orange-400',
+  navy: 'bg-blue-100 border-blue-300 text-blue-700 dark:bg-blue-950/70 dark:border-blue-700/70 dark:text-blue-300',
+  blue: 'bg-blue-50 border-blue-200 text-blue-600 dark:bg-blue-950/40 dark:border-blue-800/60 dark:text-blue-400',
+  paleBlue: 'bg-sky-50 border-sky-200 text-sky-600 dark:bg-sky-950/40 dark:border-sky-800/60 dark:text-sky-400',
+  emerald: 'bg-emerald-50 border-emerald-200 text-emerald-600 dark:bg-emerald-950/40 dark:border-emerald-800/60 dark:text-emerald-400',
+  rose: 'bg-rose-50 border-rose-200 text-rose-600 dark:bg-rose-950/40 dark:border-rose-800/60 dark:text-rose-400',
 }
 
 /**
@@ -97,76 +247,106 @@ export function inferNotificationDetails(rawMessage = '', explicitPriority = fal
   const orderMatch = raw.match(/order\s*(?:#|no\.?|id:?\s*)?(\d+)/i)
   const orderNumber = orderMatch ? `#${orderMatch[1]}` : null
 
+  const tone = NOTIF_TONES
+
+
   let category = 'system'
   let title = priority ? 'Priority Notice' : 'System Notice'
   let icon = 'bell'
-  let iconBg = 'bg-slate-50 text-slate-600 border-slate-200/80 dark:bg-[var(--surface-3)] dark:text-[var(--muted)] dark:border-[var(--line)]'
+  let iconBg = tone.paleBlue
   let tag = 'General'
-  let tagClass = 'bg-slate-100 text-slate-700 border-slate-200/80 dark:bg-[var(--surface-3)] dark:text-[var(--muted)]'
+  let tagClass = tone.paleBlue
 
-  if (text.includes('failed qr') || text.includes('does not match') || text.includes('invalid qr')) {
+  const specific = [
+    [/not claimed|unclaimed|missed/, 'orders', 'Missed Pickup', 'clock-alert', 'rose'],
+    [/not attended/, 'appointment', 'Missed Visit', 'clock-alert', 'rose'],
+    [/appointment.*unavailable/, 'appointment', 'Appointment Unavailable', 'x-circle', 'rose'],
+    [/appointment.*cancelled/, 'appointment', 'Appointment Cancelled', 'x-circle', 'rose'],
+    [/status changed to cancelled|order .*cancelled/, 'orders', 'Order Cancelled', 'x-circle', 'rose'],
+    [/items are ready.*delivery/, 'orders', 'Order Ready', 'package-check', 'ready'],
+    [/items are ready|ready to claim|ready for pickup|changed to to claim/, 'orders', 'Ready to Claim', 'package-check', 'ready'],
+    [/has been claimed/, 'orders', 'Order Claimed', 'check-circle', 'emerald'],
+    [/received successfully/, 'orders', 'Order Received', 'check-circle', 'emerald'],
+    [/your pickup for order .* is booked/, 'orders', 'Pickup Slot Booked', 'calendar-check', 'blue'],
+    [/has been placed/, 'orders', 'Order Placed', 'receipt', 'orange'],
+    [/out for delivery|courier|ready to ship/, 'orders', 'Delivery Update', 'truck', 'navy'],
+    [/verification code/, 'security', 'Verification Code', 'key', 'paleBlue'],
+    [/review .* approved/, 'system', 'Review Approved', 'star', 'orange'],
+  ]
+  const rule = specific.find(([pattern]) => pattern.test(text))
+
+  if (rule) {
+    const [, ruleCategory, ruleTitle, ruleIcon, ruleTone] = rule
+    category = ruleCategory
+    title = ruleTitle
+    icon = ruleIcon
+    iconBg = tone[ruleTone]
+    tag = ruleTitle
+    tagClass = tone[ruleTone]
+  } else if (text.includes('failed qr') || text.includes('does not match') || text.includes('invalid qr')) {
     category = 'security'
     title = 'QR Scan Alert'
     icon = 'qr'
-    iconBg = 'bg-rose-50 text-rose-600 border-rose-200/80 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-800/60'
+    iconBg = tone.rose
     tag = 'Scan Error'
-    tagClass = 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60'
+    tagClass = tone.rose
   } else if (text.includes('claimed')) {
     category = 'orders'
     title = 'Order Claimed'
     icon = 'box'
-    iconBg = 'bg-emerald-50 text-emerald-600 border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800/60'
+    iconBg = tone.emerald
     tag = 'Claimed'
-    tagClass = 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60'
+    tagClass = tone.emerald
   } else if (text.includes('payment') || text.includes('paid') || text.includes('refund')) {
     category = 'payment'
     title = text.includes('refund') ? 'Refund Processed' : 'Payment Received'
     icon = 'credit-card'
-    iconBg = 'bg-emerald-50 text-emerald-600 border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800/60'
+    iconBg = tone.emerald
     tag = 'Payment'
-    tagClass = 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60'
+    tagClass = tone.emerald
   } else if (text.includes('low stock') || text.includes('out of stock')) {
     category = 'inventory'
     title = 'Low Stock Alert'
     icon = 'alert'
-    iconBg = 'bg-amber-50 text-amber-600 border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800/60'
+    iconBg = tone.ready
     tag = 'Inventory'
-    tagClass = 'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60'
+    tagClass = tone.ready
   } else if (text.includes('ready for pickup') || text.includes('ready to claim')) {
     category = 'orders'
     title = 'Ready for Pickup'
     icon = 'box'
-    iconBg = 'bg-orange-50 text-brand-orange border-orange-200/80 dark:bg-orange-950/40 dark:text-orange-400 dark:border-orange-800/60'
+    iconBg = tone.ready
     tag = 'Ready'
-    tagClass = 'bg-orange-50 text-orange-700 border-orange-200/80 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800/60'
+    tagClass = tone.ready
   } else if (text.includes('order') || text.includes('deliver') || text.includes('pickup') || text.includes('processing')) {
     category = 'orders'
     title = text.includes('placed') ? 'Order Placed' : 'Order Update'
     icon = text.includes('deliver') ? 'truck' : 'box'
-    iconBg = 'bg-orange-50 text-brand-orange border-orange-200/80 dark:bg-orange-950/40 dark:text-orange-400 dark:border-orange-800/60'
+    // Pale blue, so orange stays the signal for "Ready to Claim".
+    iconBg = tone.paleBlue
     tag = 'Orders'
-    tagClass = 'bg-orange-50 text-orange-700 border-orange-200/80 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800/60'
+    tagClass = tone.paleBlue
   } else if (text.includes('appointment') || text.includes('schedule') || text.includes('slot') || text.includes('visit')) {
     category = 'appointment'
     title = 'Appointment Update'
     icon = 'calendar'
-    iconBg = 'bg-blue-50 text-blue-600 border-blue-200/80 dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-800/60'
+    iconBg = tone.blue
     tag = 'Appointment'
-    tagClass = 'bg-blue-50 text-blue-700 border-blue-200/80 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/60'
+    tagClass = tone.blue
   } else if (text.includes('promo') || text.includes('voucher') || text.includes('sale') || text.includes('discount')) {
     category = 'promotions'
     title = 'Promotion'
     icon = 'bag'
-    iconBg = 'bg-purple-50 text-purple-600 border-purple-200/80 dark:bg-purple-950/40 dark:text-purple-400 dark:border-purple-800/60'
+    iconBg = tone.orange
     tag = 'Promo'
-    tagClass = 'bg-purple-50 text-purple-700 border-purple-200/80 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800/60'
+    tagClass = tone.orange
   } else if (text.includes('broadcast') || text.includes('announcement') || text.includes('notice')) {
     category = 'announcement'
     title = 'Store Announcement'
     icon = 'megaphone'
-    iconBg = 'bg-indigo-50 text-indigo-600 border-indigo-200/80 dark:bg-indigo-950/40 dark:text-indigo-400 dark:border-indigo-800/60'
+    iconBg = tone.navy
     tag = 'Broadcast'
-    tagClass = 'bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800/60'
+    tagClass = tone.navy
   }
 
   return {
@@ -191,6 +371,8 @@ export default function NotificationCard({
   onClick,
   actionLabel = 'View details →',
   showMeta = true,
+  // false: just icon, title, time and message - the whole card is the link.
+  showFooter = true,
   className = '',
 }) {
   const isUnread = Boolean(notification.unread ?? !notification.read)
@@ -214,7 +396,7 @@ export default function NotificationCard({
       <div className="flex items-start gap-3.5 sm:gap-4">
         {/* Leading Category/Status Icon */}
         <div
-          className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${notification.iconBg}`}
+          className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${notification.iconBg}`}
         >
           <NotifIcon icon={notification.icon} className="w-5 h-5" />
         </div>
@@ -253,6 +435,7 @@ export default function NotificationCard({
           </p>
 
           {/* Footer Metadata Row */}
+          {showFooter && (
           <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-[var(--line)] flex items-center justify-between gap-3 flex-wrap">
             {/* Badges container */}
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -299,6 +482,7 @@ export default function NotificationCard({
               </svg>
             </div>
           </div>
+          )}
         </div>
       </div>
     </article>

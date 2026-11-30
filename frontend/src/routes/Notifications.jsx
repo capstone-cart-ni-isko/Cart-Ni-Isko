@@ -6,7 +6,7 @@ import AppShell from '../components/layout/AppShell.jsx'
 import PageHeader from '../components/ui/PageHeader.jsx'
 import SkeletonBlock from '../components/ui/SkeletonBlock.jsx'
 import Modal from '../components/ui/Modal.jsx'
-import NotificationCard, { inferNotificationDetails, NotifIcon } from '../components/ui/NotificationCard.jsx'
+import NotificationCard, { inferNotificationDetails, NotifIcon, NOTIF_TONES } from '../components/ui/NotificationCard.jsx'
 import {
   fetchNotifications,
   markAllRead,
@@ -118,10 +118,8 @@ function mapNotification(row, index) {
     details.title = 'Cancellation Not Approved'
     details.tag = 'Not Approved'
     details.icon = 'alert'
-    details.iconBg =
-      'bg-rose-50 text-rose-600 border-rose-200/80 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-800/60'
-    details.tagClass =
-      'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60'
+    details.iconBg = NOTIF_TONES.rose
+    details.tagClass = NOTIF_TONES.rose
   }
 
   return {
@@ -136,6 +134,7 @@ function mapNotification(row, index) {
     title: details.title,
     message: details.cleanMessage,
     time: created ? timeAgo(new Date(created)) : 'Just now',
+    createdAt: created ? new Date(created) : null,
     unread: !(row.custnotif_read || row.empnotif_read),
     targetUrl: row.notif_link || extractOrderTarget(message, row) || calendarTarget(message),
     isExempt: isExemptNotification(message),
@@ -227,34 +226,52 @@ export default function Notifications() {
     }
   }
 
-  // Calculate badge counts
+  // Orders covers orders and their payments; System is everything else
+  // (appointments, announcements, promotions, account notices).
+  const isOrderNotif = (n) => n.category === 'orders' || n.category === 'payment'
   const countUnread = items.filter((n) => n.unread).length
-  const countOrders = items.filter((n) => n.category === 'orders' || n.category === 'payment').length
-  const countProduction = items.filter((n) => n.category === 'production' || n.category === 'inventory').length
-  const countSystem = items.filter((n) => n.category === 'system' || n.category === 'security' || n.category === 'announcement' || n.category === 'appointment').length
+  const countOrders = items.filter(isOrderNotif).length
   const unreadTotal = countUnread
 
-  // Filter items based on activeTab
   const filteredItems = items.filter((n) => {
     if (activeTab === 'Unread') return n.unread
-    if (activeTab === 'Orders') return n.category === 'orders' || n.category === 'payment'
-    if (activeTab === 'Production') return n.category === 'production' || n.category === 'inventory'
-    if (activeTab === 'System') return n.category === 'system' || n.category === 'security' || n.category === 'announcement' || n.category === 'appointment'
+    if (activeTab === 'Orders') return isOrderNotif(n)
+    if (activeTab === 'System') return !isOrderNotif(n)
     return true
   })
 
   const tabs = [
     { label: 'Unread', count: countUnread },
+    { label: 'All', count: items.length },
     { label: 'Orders', count: countOrders },
-    { label: 'Production', count: countProduction },
-    { label: 'System', count: countSystem },
+    { label: 'System', count: items.length - countOrders },
   ]
+
+  // Today / This week / Earlier, newest first within each.
+  const startOfToday = new Date()
+  startOfToday.setHours(0, 0, 0, 0)
+  const startOfWeek = new Date(startOfToday)
+  startOfWeek.setDate(startOfWeek.getDate() - 6)
+  const groups = [
+    { label: 'Today', items: [] },
+    { label: 'This week', items: [] },
+    { label: 'Earlier', items: [] },
+  ]
+  filteredItems.forEach((n) => {
+    const at = n.createdAt && !Number.isNaN(n.createdAt.getTime()) ? n.createdAt : null
+    if (!at || at >= startOfToday) groups[0].items.push(n)
+    else if (at >= startOfWeek) groups[1].items.push(n)
+    else groups[2].items.push(n)
+  })
+  // Newest first inside each group (the inbox lists unread ones first).
+  const timeOf = (n) => (n.createdAt && !Number.isNaN(n.createdAt.getTime()) ? n.createdAt.getTime() : Infinity)
+  groups.forEach((group) => group.items.sort((a, b) => timeOf(b) - timeOf(a)))
 
   return (
     <AppShell>
       <PageHeader
         title="Notifications"
-        subtitle="Stay updated with your orders, production, and important announcements."
+        subtitle="Stay updated with your orders, appointments, and store announcements."
         backTo="/home"
       />
 
@@ -400,15 +417,24 @@ export default function Notifications() {
                 </p>
               </div>
             ) : (
-              filteredItems.map((item) => (
-                <NotificationCard
-                  key={item.id}
-                  notification={item}
-                  onClick={handleNotificationClick}
-                  showMeta={false}
-                  actionLabel="View details"
-                />
-              ))
+              groups
+                .filter((group) => group.items.length > 0)
+                .map((group) => (
+                  <section key={group.label} className="space-y-2.5" aria-label={group.label}>
+                    <h2 className="pt-1 text-xs font-bold uppercase tracking-wider text-gray-500">
+                      {group.label}
+                    </h2>
+                    {group.items.map((item) => (
+                      <NotificationCard
+                        key={item.id}
+                        notification={item}
+                        onClick={handleNotificationClick}
+                        showMeta={false}
+                        showFooter={false}
+                      />
+                    ))}
+                  </section>
+                ))
             )}
 
             {filteredItems.length > 0 && (

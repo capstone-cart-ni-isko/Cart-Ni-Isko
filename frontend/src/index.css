@@ -840,8 +840,19 @@ html.dark ::placeholder { color: var(--muted-2); }
   padding: 0;
 }
 .filter-range-track {
+  --thumb: 1.15rem;
   position: relative;
   height: 1.75rem;
+}
+/* The price fields are typed into; no spinner arrows. */
+.filter-price-input::-webkit-outer-spin-button,
+.filter-price-input::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+.filter-price-input {
+  -moz-appearance: textfield;
+  appearance: textfield;
 }
 .filter-range-track::before,
 .filter-range-track::after {
@@ -858,8 +869,9 @@ html.dark ::placeholder { color: var(--muted-2); }
   background: #e2e8f0;
 }
 .filter-range-track::after {
-  right: calc(100% - var(--range-end));
-  left: var(--range-start);
+  /* A thumb's centre travels between half a thumb from each end. */
+  right: calc(var(--thumb) / 2 + (100% - var(--thumb)) * (1 - var(--range-end)));
+  left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--range-start));
   background: #ff6a00;
 }
 .filter-range-track input[type='range'] {
@@ -881,8 +893,8 @@ html.dark ::placeholder { color: var(--muted-2); }
   background: transparent;
 }
 .filter-range-track input[type='range']::-webkit-slider-thumb {
-  width: 1.15rem;
-  height: 1.15rem;
+  width: var(--thumb);
+  height: var(--thumb);
   margin-top: -0.42rem;
   appearance: none;
   border: 0;

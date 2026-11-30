@@ -59,8 +59,9 @@ function FiltersModal({
   const activeCount = filterCount(filters)
   const minValue = filters.minPrice === '' ? 0 : Number(filters.minPrice)
   const maxValue = filters.maxPrice === '' ? MAX_PRICE : Number(filters.maxPrice)
-  const rangeStart = `${(minValue / MAX_PRICE) * 100}%`
-  const rangeEnd = `${(maxValue / MAX_PRICE) * 100}%`
+  // Fractions of the track; the CSS lines the fill up with the thumb centres.
+  const rangeStart = Math.min(minValue, MAX_PRICE) / MAX_PRICE
+  const rangeEnd = Math.min(maxValue, MAX_PRICE) / MAX_PRICE
   const sizes = availableSizes(products, filters.category)
 
   const handleReset = () => setFilters(emptyFilters())
@@ -239,7 +240,7 @@ function FiltersModal({
                     value={filters.minPrice}
                     onChange={(event) => setMinimum(event.target.value)}
                     placeholder="0"
-                    className="w-full bg-transparent text-sm outline-none focus-visible:outline-2 focus-visible:outline-blue-400 focus-visible:outline-offset-1"
+                    className="filter-price-input w-full bg-transparent text-sm outline-none focus-visible:outline-2 focus-visible:outline-blue-400 focus-visible:outline-offset-1"
                     aria-label="Minimum price"
                   />
                 </span>
@@ -255,7 +256,7 @@ function FiltersModal({
                     value={filters.maxPrice}
                     onChange={(event) => setMaximum(event.target.value)}
                     placeholder={String(MAX_PRICE)}
-                    className="w-full bg-transparent text-sm outline-none focus-visible:outline-2 focus-visible:outline-blue-400 focus-visible:outline-offset-1"
+                    className="filter-price-input w-full bg-transparent text-sm outline-none focus-visible:outline-2 focus-visible:outline-blue-400 focus-visible:outline-offset-1"
                     aria-label="Maximum price"
                   />
                 </span>
@@ -269,8 +270,8 @@ function FiltersModal({
               <input
                 type="range"
                 min="0"
-                max={filters.maxPrice ? Number(filters.maxPrice) : MAX_PRICE}
-                step="50"
+                max={MAX_PRICE}
+                step="1"
                 value={Math.min(minValue, maxValue, MAX_PRICE)}
                 onChange={(event) => setMinimum(event.target.value === '0' ? '' : event.target.value)}
                 aria-label="Minimum price slider"
@@ -279,7 +280,7 @@ function FiltersModal({
                 type="range"
                 min="0"
                 max={MAX_PRICE}
-                step="50"
+                step="1"
                 value={Math.min(maxValue, MAX_PRICE)}
                 onChange={(event) => setMaximum(event.target.value)}
                 aria-label="Maximum price slider"

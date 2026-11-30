@@ -59,6 +59,9 @@ function OrderPlacedView({ order, payRef, customerName, paymentMethod, confirmed
   }
   const items = Array.isArray(order?.items) ? order.items : []
   const isDelivery = order?.dispatch_type === 'delivery' || order?.ord_claiming === 'delivery'
+  // A pre-order pickup has no slot yet, and the claim QR code comes with the
+  // slot, so nothing here may promise a QR code before then.
+  const slotLater = !isDelivery && order?.pickup_needs_slot === true
   const total = Number(order?.ord_amount ?? order?.total ?? 0)
   const paid = Number(order?.pay_given ?? order?.pay_received ?? 0) || total
   const firstName = String(customerName || '').trim().split(/\s+/)[0]
@@ -157,7 +160,7 @@ function OrderPlacedView({ order, payRef, customerName, paymentMethod, confirmed
           onClick={() => leaveTo(`/orders/${order?.ord_id}`)}
           className="w-full py-3.5 px-4 rounded-xl font-bold text-sm bg-brand-orange hover:bg-brand-orange-dark text-white shadow-xs hover:shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
         >
-          <span>View Order Details & QR Code</span>
+          <span>{slotLater ? 'View Order Details' : 'View Order Details & QR Code'}</span>
 
         </button>
 
@@ -281,6 +284,8 @@ function OrderPlacedView({ order, payRef, customerName, paymentMethod, confirmed
         <p className="text-gray-600 mt-1 leading-relaxed">
           {isDelivery
             ? 'We will notify you once your order is dispatched with the courier. You can monitor the real-time fulfillment status directly from your order tracking page.'
+            : slotLater
+            ? 'We will notify you when your order is ready. You will then choose a pickup slot from your order details, and your QR code for claiming will appear there.'
             : 'We will notify you when your items are ready for pickup. Simply present your order QR code from your order details screen at the store counter to claim.'}
         </p>
       </div>

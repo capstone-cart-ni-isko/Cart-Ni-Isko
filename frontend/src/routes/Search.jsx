@@ -8,6 +8,7 @@ import { useAuth } from '../hooks/useAuth.js'
 import { formatPrice } from '../components/ui/PriceTag.jsx'
 import { getImageUrl } from '../utils/imageUtils.js'
 import { ShirtIcon } from '../components/ui/Icons.jsx'
+import SkeletonBlock from '../components/ui/SkeletonBlock.jsx'
 import { canGoBackInApp } from '../utils/navigation.js'
 
 /**
@@ -179,7 +180,9 @@ export default function CustomerSearch() {
         </div>
       )}
       {/* ── Focused Header Bar (Rule 65 / Rule 68 / Rule 69 / Rule 72): Search bar stays in the ribbon, Back button at top-left ── */}
-      <header className="sticky top-0 z-40 select-none bg-white dark:bg-[var(--surface)] border-b border-gray-100 dark:border-[var(--line)] w-full px-4 md:px-6 h-14 flex items-center gap-3 shadow-2xs safe-top">
+      <header className="sticky top-0 z-40 select-none bg-white dark:bg-[var(--surface)] border-b border-gray-100 dark:border-[var(--line)] w-full shadow-2xs safe-top">
+        {/* Same centred width as the site header's search, so the bar keeps its length. */}
+        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center gap-3">
         {/* Working Back button at top-left (Rule 68, 69) */}
         <BackButton onClick={handleBack} />
 
@@ -226,6 +229,7 @@ export default function CustomerSearch() {
             Clear History
           </button>
         )}
+        </div>
       </header>
 
       {/* ── Main Area below the ribbon: Results listed below ribbon ── */}
@@ -307,9 +311,40 @@ export default function CustomerSearch() {
         {query.trim() && (
           <div>
             {loading ? (
-              <div className="space-y-4">
-                <div className="h-24 rounded-xl border border-[var(--line)] bg-[var(--surface)] animate-pulse" />
-                <div className="h-24 rounded-xl border border-[var(--line)] bg-[var(--surface)] animate-pulse" />
+              // Skeletons shaped like the result rows below, so it reads as searching.
+              <div className="space-y-8" role="status" aria-live="polite">
+                <span className="sr-only">Searching for "{query}"…</span>
+                {[
+                  { key: 'orders', rows: 2, withImage: false },
+                  { key: 'products', rows: 3, withImage: true },
+                ].map(({ key, rows, withImage }) => (
+                  <div key={key} className="space-y-3">
+                    <div className="flex items-center gap-2 border-b border-[var(--line)] pb-2">
+                      <SkeletonBlock className="h-4 w-24 rounded" />
+                      <SkeletonBlock className="h-5 w-7 rounded-full" />
+                    </div>
+                    <div className="space-y-2">
+                      {Array.from({ length: rows }, (_, i) => (
+                        <div
+                          key={i}
+                          className="p-4 rounded-xl border border-[var(--line)] bg-[var(--surface)] flex items-center justify-between gap-3"
+                        >
+                          <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                            {withImage && <SkeletonBlock className="w-14 h-14 rounded-lg shrink-0" />}
+                            <div className="space-y-2 flex-1 min-w-0">
+                              <div className="flex items-center gap-2">
+                                <SkeletonBlock className={`h-4 rounded ${withImage ? 'w-2/5' : 'w-24'}`} />
+                                {!withImage && <SkeletonBlock className="h-4 w-20 rounded-full" />}
+                              </div>
+                              <SkeletonBlock className="h-3 w-32 rounded" />
+                            </div>
+                          </div>
+                          <SkeletonBlock className="h-4 w-20 rounded shrink-0" />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : totalCount === 0 ? (
               <div className="p-12 text-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] space-y-2">
@@ -385,7 +420,8 @@ export default function CustomerSearch() {
                     <div className="space-y-2">
                       {products.map((prod) => {
                         const prodId = prod.prodId || prod.id || prod.tag
-                        const imgSrc = prod.image || prod.main_image || ''
+                        // mapProduct keeps pictures in `images` (main first), as the shop cards read them.
+                        const imgSrc = prod.images?.[0] || prod.image || ''
 
                         return (
                           <div
