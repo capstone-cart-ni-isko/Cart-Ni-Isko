@@ -88,7 +88,7 @@ return [
     | and at most one request per second.
     */
     'geocoder' => [
-        'user_agent' => env('GEOCODER_USER_AGENT', 'CartNiIsko/1.0 (tindahan.ni.isko@bicol-u.edu.ph)'),
+        'user_agent' => env('GEOCODER_USER_AGENT', 'CartNiIsko/1.0 (tindahanniisko@gmail.com)'),
         'spacing_ms' => (int) env('GEOCODER_SPACING_MS', 1100),
     ],
 

@@ -17,9 +17,9 @@ class SystemSettings
     /** FLOW-SETUP-01 / FLOW-EMP_SET-07 defaults. */
     private const DEFAULTS = [
         'store_name' => 'Tindahan ni Isko',
-        'store_location' => 'Bicol University, Legazpi City, Albay',
-        'store_contact' => 'tindahan.ni.isko@bicol-u.edu.ph',
-        'operating_hours' => '08:00 - 18:00',
+        'store_location' => 'Bicol University Student Union Center Building (BU-SUC) 1st Floor, Daraga, Albay, Bicol Region, Philippines',
+        'store_contact' => 'tindahanniisko@gmail.com',
+        'operating_hours' => '08:00 - 17:00',
         'store_live' => false,
         // The storefront's "open for online orders" switch. `maintenance_mode`
         // is the stored spelling; the admin screens read `store_open` as its
@@ -285,6 +285,12 @@ class SystemSettings
             if ($row['date'] === $date) {
                 return $row['reason'] !== '' ? $row['reason'] : 'Store closed';
             }
+        }
+
+        // The store is open Monday to Saturday: no booking ever lands on a Sunday.
+        $parsed = \DateTime::createFromFormat('!Y-m-d', $date);
+        if ($parsed !== false && $parsed->format('w') === '0') {
+            return 'Closed on Sundays';
         }
 
         return null;

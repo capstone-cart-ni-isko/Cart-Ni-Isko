@@ -788,7 +788,7 @@ function ProductDetail() {
                 <div>
                   <p className="text-xs font-semibold text-slate-800">Store Pickup & Courier Available</p>
                   <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                    Free claim at BU Student Union Center (M–F, 9AM–4PM) or courier delivery across Albay & Nationwide.
+                    Free claim at BU Student Union Center (Mon–Sat, 8AM–5PM) or courier delivery across Albay & Nationwide.
                   </p>
                 </div>
               </div>

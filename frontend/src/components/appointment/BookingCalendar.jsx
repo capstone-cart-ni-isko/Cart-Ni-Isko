@@ -71,7 +71,9 @@ export default function BookingCalendar({ value, onChange, min, closedDates = []
           if (!iso) return <span key={`pad-${i}`} />
           const past = min && iso < min
           const reason = closed.get(iso)
-          const disabled = past || Boolean(reason)
+          // The store is open Monday to Saturday (the server refuses Sundays too).
+          const sunday = i % 7 === 0
+          const disabled = past || sunday || Boolean(reason)
           const selected = iso === value
           return (
             <button
@@ -79,15 +81,15 @@ export default function BookingCalendar({ value, onChange, min, closedDates = []
               type="button"
               disabled={disabled}
               onClick={() => onChange(iso)}
-              title={reason ? `Closed: ${reason}` : past ? 'Past date' : undefined}
-              aria-label={`${iso}${reason ? ` (closed: ${reason})` : ''}`}
+              title={reason ? `Closed: ${reason}` : sunday ? 'Closed on Sundays' : past ? 'Past date' : undefined}
+              aria-label={`${iso}${reason ? ` (closed: ${reason})` : sunday ? ' (closed on Sundays)' : ''}`}
               aria-pressed={selected}
               className={`h-8 rounded-lg text-xs font-medium transition-colors ${
                 selected
                   ? 'bg-brand-orange text-white font-semibold'
                   : reason
                     ? 'bg-slate-800 text-slate-400 line-through cursor-not-allowed'
-                    : past
+                    : past || sunday
                       ? 'text-slate-300 cursor-not-allowed'
                       : 'text-slate-700 hover:bg-orange-50 hover:text-brand-orange cursor-pointer'
               }`}

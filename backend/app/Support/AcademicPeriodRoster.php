@@ -33,7 +33,7 @@ class AcademicPeriodRoster
     const DAYS = 14;
 
     const DEFAULT_PERIOD = '2027-08-02';
-    const DEFAULT_HOURS = '08:00 - 18:00';
+    const DEFAULT_HOURS = '08:00 - 17:00';
 
     /**
      * Apply the roster for the current term.
@@ -123,12 +123,12 @@ class AcademicPeriodRoster
         return $days;
     }
 
-    // The shop's standard operating hours as ['08:00', '18:00']
+    // The shop's standard operating hours as ['08:00', '17:00']
     private static function operatingHours(): array
     {
         $hours = array_map('trim', explode('-', (string) Setting::getValue('operating_hours', self::DEFAULT_HOURS)));
 
-        return [$hours[0] ?: '08:00', $hours[1] ?? '18:00'];
+        return [$hours[0] ?: '08:00', $hours[1] ?? '17:00'];
     }
 
     private static function marker(): string

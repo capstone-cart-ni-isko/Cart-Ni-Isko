@@ -10,9 +10,9 @@ import { StoreIcon, UsersGroupIcon, RefreshCwIcon } from '../components/ui/Icons
 const STORE = {
   name: 'Tindahan ni Isko',
   tagline: 'The campus sari-sari store, online.',
-  address: 'Bicol University, Legazpi City, Albay',
-  hours: 'Monday to Saturday, 8:00 AM - 6:00 PM',
-  email: 'tindahan.ni.isko@bicol-u.edu.ph',
+  address: 'Bicol University Student Union Center Building (BU-SUC) 1st Floor, Daraga, Albay, Bicol Region, Philippines',
+  hours: 'Monday to Saturday, 8:00 AM - 5:00 PM',
+  email: 'tindahanniisko@gmail.com',
 }
 
 const DEVELOPERS = [

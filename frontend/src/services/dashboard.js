@@ -25,9 +25,9 @@ import { fetchAccounts } from './accounts.js'
 import { fetchAdminProducts } from './adminProducts.js'
 import { fetchShifts, onDutyAt, timeLabel } from './duty.js'
 
-/** Store operating hours used to bucket "Today" sales (08:00 - 18:00). */
+/** Store operating hours used to bucket "Today" sales (08:00 - 17:00). */
 const OPEN_HOUR = 8
-const CLOSE_HOUR = 18
+const CLOSE_HOUR = 17
 
 const MS_DAY = 86400000
 

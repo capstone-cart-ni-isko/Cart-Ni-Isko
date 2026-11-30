@@ -2645,7 +2645,16 @@ class OrdersAPI extends Controller
         if ($slotStart->isPast()) {
             throw new \RuntimeException('Appointment slots must be booked for a future time.');
         }
-
+        // Same rules as a booking made on its own (AppointmentsAPI): inside
+        // store hours, and at least the lead time ahead.
+        $leadMinutes = max(0, (int) $this->settingValue('booking_lead_minutes', 30));
+        if ($slotStart->lt(now()->addMinutes($leadMinutes))) {
+            throw new \RuntimeException('Pickup slots must be at least ' . $leadMinutes . ' minutes from now. Please pick a later slot.');
+        }
+        $minuteOfDay = $slotStart->hour * 60 + $slotStart->minute;
+        if ($minuteOfDay < AppointmentsAPI::openMinutes || $minuteOfDay + $this->slotMinutes() > AppointmentsAPI::closeMinutes) {
+            throw new \RuntimeException('Pickup slots must be between 8:00 AM and 5:00 PM. Please pick another slot.');
+        }
         $appointId = (int) $json->input('appoint_id', 0);
         $existing  = $appointId > 0 ? Visit::find($appointId) : null;
 

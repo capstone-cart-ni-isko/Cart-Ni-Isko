@@ -17,8 +17,10 @@ use Illuminate\Support\Str;
 class AppointmentsAPI extends Controller
 {
 
-        protected const openMinutes = 8 * 60;
-        protected const closeMinutes = 18 * 60;
+        // Store hours, shared with checkout's pickup booking (OrdersAPI).
+        public const openMinutes = 8 * 60;
+        // The store closes at 5:00 PM: no slot may end after that.
+        public const closeMinutes = 17 * 60;
 
         /**
          * GET /appoint/closed-dates - the days the store takes no bookings,
@@ -436,7 +438,7 @@ class AppointmentsAPI extends Controller
                 if ($minutes < self::openMinutes || $minutes + $duration > self::closeMinutes) {
                     return response()->json([
                         'success' => false,
-                        'message' => 'Selected time is outside operating hours (8:00 AM - 6:00 PM).'
+                        'message' => 'Selected time is outside operating hours (8:00 AM - 5:00 PM).'
                     ], 409);
                 }
 

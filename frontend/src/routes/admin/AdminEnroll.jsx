@@ -110,7 +110,7 @@ const formatDuration = (startHhmm, endHhmm) => {
 
 /** Common standard weekly shift presets */
 const SHIFT_PRESETS = [
-  { label: '1:00 PM – 7:00 PM (6 hrs)', start: '13:00', end: '19:00' },
+  { label: '11:00 AM – 5:00 PM (6 hrs)', start: '11:00', end: '17:00' },
   { label: '8:00 AM – 12:00 PM (4 hrs)', start: '08:00', end: '12:00' },
   { label: '1:00 PM – 5:00 PM (4 hrs)', start: '13:00', end: '17:00' },
   { label: '9:00 AM – 1:00 PM (4 hrs)', start: '09:00', end: '13:00' },
@@ -144,8 +144,8 @@ const nextAvailableShift = (existingShifts = []) => {
     return {
       day: nextUnusedDay.value,
       shift_date: dateKeyForDayName(nextUnusedDay.value),
-      shift_start: '13:00',
-      shift_end: '19:00',
+      shift_start: '11:00',
+      shift_end: '17:00',
     }
   }
 
@@ -157,10 +157,10 @@ const nextAvailableShift = (existingShifts = []) => {
   )
 
   const duration = 180 // 3 hours
-  const candidateStarts = [8 * 60, 9 * 60, 13 * 60, 14 * 60, 16 * 60, 7 * 60]
+  const candidateStarts = [8 * 60, 9 * 60, 13 * 60, 14 * 60]
   for (const start of candidateStarts) {
     const end = start + duration
-    if (end > 20 * 60) continue
+    if (end > 17 * 60) continue // the store closes at 5:00 PM
     const overlaps = sameDayShifts.some((s) => {
       const sStart = minutesOf(s.shift_start)
       const sEnd = minutesOf(s.shift_end)
@@ -185,12 +185,12 @@ const nextAvailableShift = (existingShifts = []) => {
   }
 }
 
-/** Default starting duty block: Monday 1:00 PM – 7:00 PM (repeats weekly) */
+/** Default starting duty block: Monday 11:00 AM – 5:00 PM (repeats weekly) */
 const emptyShift = () => ({
   day: 'monday',
   shift_date: dateKeyForDayName('monday'),
-  shift_start: '13:00',
-  shift_end: '19:00',
+  shift_start: '11:00',
+  shift_end: '17:00',
 })
 
 /**

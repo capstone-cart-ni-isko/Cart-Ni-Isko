@@ -33,9 +33,9 @@ import { FormSkeleton } from '../../components/admin/kit/AdminSkeleton.jsx'
 
 const STORE_FIELDS = [
   { key: 'store_name', label: 'Store name', hint: 'Shown across both portals.', placeholder: 'Tindahan ni Isko' },
-  { key: 'store_location', label: 'Location', hint: 'Where customers pick up and walk in.', placeholder: 'Bicol University, Legazpi City, Albay' },
-  { key: 'store_contact', label: 'Contact', hint: 'Email or phone shown to customers.', placeholder: 'tindahan.ni.isko@bicol-u.edu.ph' },
-  { key: 'operating_hours', label: 'Operating hours', hint: 'Used to build the appointment calendar.', placeholder: '08:00 - 18:00' },
+  { key: 'store_location', label: 'Location', hint: 'Where customers pick up and walk in.', placeholder: 'BU Student Union Center (BU-SUC) 1st Floor, Daraga, Albay' },
+  { key: 'store_contact', label: 'Contact', hint: 'Email or phone shown to customers.', placeholder: 'tindahanniisko@gmail.com' },
+  { key: 'operating_hours', label: 'Operating hours', hint: 'Used to build the appointment calendar.', placeholder: '08:00 - 17:00' },
 ]
 
 /** REQ-EMP_ENROLL-02 / rule 27 - staff identities live on the university domain. */

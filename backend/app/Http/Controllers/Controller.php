@@ -562,7 +562,7 @@ abstract class Controller
                     $message->to($to)
                         ->subject('Your verification code - Tindahan ni Isko')
                         ->from(
-                            (string) config('mail.from.address', 'tindahan.ni.isko@bicol-u.edu.ph'),
+                            (string) config('mail.from.address', 'tindahanniisko@gmail.com'),
                             'Tindahan ni Isko'
                         );
                     unset($employee);
