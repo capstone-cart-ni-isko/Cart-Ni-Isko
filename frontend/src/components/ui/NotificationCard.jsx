@@ -241,7 +241,13 @@ export function inferNotificationDetails(rawMessage = '', explicitPriority = fal
   const raw = String(rawMessage || '')
   const text = raw.toLowerCase()
   const priority = explicitPriority || /^\s*\[priority\]/i.test(raw) || text.includes('failed qr') || text.includes('low stock')
-  const cleanMessage = raw.replace(/\[\s*priority\s*\]/gi, '').trim()
+  // Delivery tags are for the system, not the reader: [PRIORITY], [FOLLOW-UP]
+  // and the "(follow-up for notification #N)" trailer.
+  const cleanMessage = raw
+    .replace(/\[\s*(priority|follow-?up)\s*\]/gi, '')
+    .replace(/\(\s*follow-?up for notification #\d+\s*\)/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
 
   // Match order number (#123 or order 123)
   const orderMatch = raw.match(/order\s*(?:#|no\.?|id:?\s*)?(\d+)/i)
@@ -258,13 +264,16 @@ export function inferNotificationDetails(rawMessage = '', explicitPriority = fal
   let tagClass = tone.paleBlue
 
   const specific = [
+    [/refund request was not approved/, 'orders', 'Refund Not Approved', 'x-circle', 'rose'],
+    [/refund of .* was approved/, 'payment', 'Refund Approved', 'credit-card', 'emerald'],
+    [/refund requested|refund request was received/, 'orders', 'Refund Requested', 'credit-card', 'orange'],
     [/not claimed|unclaimed|missed/, 'orders', 'Missed Pickup', 'clock-alert', 'rose'],
     [/not attended/, 'appointment', 'Missed Visit', 'clock-alert', 'rose'],
     [/appointment.*unavailable/, 'appointment', 'Appointment Unavailable', 'x-circle', 'rose'],
     [/appointment.*cancelled/, 'appointment', 'Appointment Cancelled', 'x-circle', 'rose'],
     [/status changed to cancelled|order .*cancelled/, 'orders', 'Order Cancelled', 'x-circle', 'rose'],
     [/items are ready.*delivery/, 'orders', 'Order Ready', 'package-check', 'ready'],
-    [/items are ready|ready to claim|ready for pickup|changed to to claim/, 'orders', 'Ready to Claim', 'package-check', 'ready'],
+    [/items are ready|is ready! book your pickup slot|ready to claim|ready for pickup|changed to to claim/, 'orders', 'Ready to Claim', 'package-check', 'ready'],
     [/has been claimed/, 'orders', 'Order Claimed', 'check-circle', 'emerald'],
     [/received successfully/, 'orders', 'Order Received', 'check-circle', 'emerald'],
     [/your pickup for order .* is booked/, 'orders', 'Pickup Slot Booked', 'calendar-check', 'blue'],

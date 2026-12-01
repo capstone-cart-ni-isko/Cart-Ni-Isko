@@ -17,6 +17,19 @@ export const STORE_LOCATION = {
   lng: STORE.lng,
 }
 
+/** The store's contact email (also on Settings > About). */
+export const STORE_EMAIL = 'tindahanniisko@gmail.com'
+
+/**
+ * Returns and refunds are arranged with the store directly: a prefilled
+ * email naming the order.
+ */
+export function returnRequestMailto(orderId) {
+  const subject = `Return / refund request - Order #${orderId}`
+  const body = `Hello Tindahan ni Isko,\n\nI would like to request a return / refund for order #${orderId}.\n\nItem(s):\nReason:\n\nThank you.`
+  return `mailto:${STORE_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+}
+
 /** One-line pickup label used on order cards and details. */
 export const STORE_PICKUP_LABEL = `${STORE_LOCATION.name} · ${STORE_LOCATION.short}`
 

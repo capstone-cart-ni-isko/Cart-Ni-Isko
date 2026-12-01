@@ -9,6 +9,7 @@ import StatCard from '../../components/admin/StatCard.jsx'
 import StatusPill from '../../components/admin/StatusPill.jsx'
 import DataTable from '../../components/admin/DataTable.jsx'
 import DrawerPanel from '../../components/admin/DrawerPanel.jsx'
+import RefundReviewPanel from '../../components/admin/RefundReviewPanel.jsx'
 import DigitalReceipt from '../../components/ui/DigitalReceipt.jsx'
 import { StatCardsSkeleton } from '../../components/admin/kit/AdminSkeleton.jsx'
 import { searchOrders, sortOrders } from '../../services/orders.js'
@@ -873,6 +874,13 @@ export default function AdminOrders() {
                 </div>
               </div>
             </div>
+
+            {/* Customer refund request (product defect): approve or reject. */}
+            <RefundReviewPanel
+              key={activeOrderDetail.raw?.ord_id ?? activeOrderDetail.id}
+              raw={activeOrderDetail.raw}
+              onDecided={refreshOrders}
+            />
 
             {/* Status Manager Card */}
             {(() => {

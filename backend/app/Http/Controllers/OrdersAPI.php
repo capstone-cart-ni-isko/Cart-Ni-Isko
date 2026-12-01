@@ -531,7 +531,7 @@ class OrdersAPI extends Controller
             } elseif ($status === 'to claim') {
                 $pickup = Pickup::where('ord_id', $order->ord_id)->first();
                 $message = $pickup && ! self::pickupHasOpenSlot($pickup)
-                    ? 'Order #' . $order->ord_id . ' is ready! Choose your pickup slot in your order to get your claim QR code.'
+                    ? 'Order #' . $order->ord_id . ' is ready! Book your pickup slot in your order to get your claim QR code.'
                     : 'Order #' . $order->ord_id . ' items are ready! You may now claim your order.';
             }
 
@@ -702,6 +702,7 @@ class OrdersAPI extends Controller
         if ($order->pickup) {
             $payload += self::pickupSlotState($order->pickup);
         }
+        $payload += self::refundState($order);
 
         $appointment = $order->pickup?->appointment ?? null;
 
@@ -1212,8 +1213,13 @@ class OrdersAPI extends Controller
     /** Whether the order still needs a slot, and how many changes are left. */
     public static function pickupSlotState(Pickup $pickup): array
     {
+        $slot = $pickup->appoint_id !== null ? $pickup->appointment : null;
+
         return [
             'pickup_needs_slot'   => ! self::pickupHasOpenSlot($pickup),
+            // The order had a slot and the customer did not come: they book a
+            // new one (whatever the order's own status says).
+            'pickup_slot_missed'  => $slot !== null && $slot->appoint_status === 'absent',
             'pickup_rebooks_left' => max(0, self::pickupRebookLimit - (int) $pickup->pickup_rebooks),
         ];
     }
@@ -1225,6 +1231,276 @@ class OrdersAPI extends Controller
      * of an upcoming slot. Replacing a slot counts toward pickupRebookLimit.
      * The order ends up `to claim` with a fresh QR code.
      */
+    // ==========================================
+    // REFUND REQUESTS
+    // Policy: all sales are final once confirmed and processed. A customer
+    // may only ask for a refund for a product defect, validated upon release,
+    // within refundWindowDays of claiming / receiving the order. Staff approve
+    // (refunded through PayMongo - the sandbox, so no real money moves) or
+    // reject with a reason.
+    // ==========================================
+
+    public const refundWindowDays = 7;
+
+    /** @var array<int, \App\Models\RefundRequest>|null latest request per order, loaded once per request */
+    private static ?array $refundIndex = null;
+
+    private static function refundIndex(): array
+    {
+        if (self::$refundIndex === null) {
+            self::$refundIndex = [];
+            try {
+                if (\Illuminate\Support\Facades\Schema::hasTable('refund_request')) {
+                    foreach (\App\Models\RefundRequest::orderBy('refund_id')->get() as $row) {
+                        self::$refundIndex[(int) $row->ord_id] = $row;
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Refund requests could not be loaded', ['error' => $e->getMessage()]);
+            }
+        }
+
+        return self::$refundIndex;
+    }
+
+    /** When the customer got the goods: the pickup scan, or the delivery hand-over. */
+    public static function releasedAt(Order $order): ?\Carbon\Carbon
+    {
+        $at = $order->pickup?->appointment?->appoint_closed ?? $order->delivery?->deliver_end ?? null;
+
+        return $at ? \Carbon\Carbon::parse($at) : null;
+    }
+
+    /** The policy's refund grounds, as stored in refund_reason. */
+    public const refundReasons = [
+        'defect'       => 'Product defect',
+        'overpayment'  => 'Verified overpayment',
+        'cancellation' => 'Official cancellation by Tindahan ni Isko',
+    ];
+
+    /**
+     * Which grounds this order can be refunded on right now:
+     *   defect       - claimed / received, within the window after release;
+     *   overpayment  - any paid order (staff verify against the payment);
+     *   cancellation - the store cancelled the order after it was paid.
+     */
+    public static function refundReasonsFor(Order $order): array
+    {
+        if ((float) $order->pay_received <= 0) {
+            return [];
+        }
+        $status = strtolower((string) $order->ord_status);
+        $reasons = [];
+
+        if (in_array($status, ['claimed', 'received'], true)) {
+            $released = self::releasedAt($order);
+            if ($released === null || now()->lte($released->copy()->addDays(self::refundWindowDays))) {
+                $reasons[] = 'defect';
+            }
+        }
+        if (! in_array($status, ['to pay', 'refunded'], true)) {
+            $reasons[] = 'overpayment';
+        }
+        if ($status === 'cancelled') {
+            $reasons[] = 'cancellation';
+        }
+
+        return $reasons;
+    }
+
+    /** Refund fields for the order payloads (customer and staff). */
+    public static function refundState(Order $order): array
+    {
+        $request = self::refundIndex()[(int) $order->ord_id] ?? null;
+        $released = self::releasedAt($order);
+        $windowEnds = $released?->copy()->addDays(self::refundWindowDays);
+        // One request per order: an open or decided request is final.
+        $reasons = $request ? [] : self::refundReasonsFor($order);
+
+        return [
+            'refund_request' => $request ? [
+                'refund_id'    => (int) $request->refund_id,
+                'reason'       => $request->refund_reason,
+                'reason_label' => self::refundReasons[$request->refund_reason] ?? $request->refund_reason,
+                'details'      => $request->refund_details,
+                'amount'       => (float) $request->refund_amount,
+                'status'       => $request->refund_status,
+                'note'         => $request->refund_note,
+                'ref'          => $request->refund_ref,
+                'created'      => optional($request->refund_created)->toIso8601String(),
+                'decided'      => optional($request->refund_decided)->toIso8601String(),
+            ] : null,
+            'refund_reasons'     => $reasons,
+            'refund_eligible'    => $reasons !== [],
+            'refund_window_ends' => $windowEnds?->toIso8601String(),
+        ];
+    }
+
+    /** POST /orders/refund-request - the customer asks on one of the policy's grounds. */
+    public function requestRefund(Request $json)
+    {
+        $custId = $this->customerId($json);
+        if ($custId === null) {
+            return response()->json(['success' => false, 'message' => 'Customer access is required.'], 403);
+        }
+        $reason = strtolower(trim((string) $json->input('reason', 'defect')));
+        if (! array_key_exists($reason, self::refundReasons)) {
+            return response()->json(['success' => false, 'message' => 'Choose a valid refund reason.'], 422);
+        }
+        $details = trim((string) $json->input('details', ''));
+        if (mb_strlen($details) < 15) {
+            return response()->json(['success' => false, 'message' => 'Please explain your request in at least 15 characters.'], 422);
+        }
+        if (mb_strlen($details) > 1000) {
+            return response()->json(['success' => false, 'message' => 'Please keep the description under 1000 characters.'], 422);
+        }
+        if (! \Illuminate\Support\Facades\Schema::hasTable('refund_request')) {
+            return response()->json(['success' => false, 'message' => 'Refund requests are not available yet. Please contact the store.'], 503);
+        }
+
+        $order = Order::with(['pickup.appointment', 'delivery'])
+            ->where('ord_id', (int) $json->input('ord_id'))
+            ->where('cust_id', $custId)
+            ->first();
+        if (! $order) {
+            return response()->json(['success' => false, 'message' => 'Order not found.'], 404);
+        }
+
+        $state = self::refundState($order);
+        if (! in_array($reason, $state['refund_reasons'], true)) {
+            $status = strtolower((string) $order->ord_status);
+            $message = match (true) {
+                ($state['refund_request']['status'] ?? null) === 'pending'
+                    => 'You already have a refund request for this order. The store is reviewing it.',
+                $state['refund_request'] !== null
+                    => 'A refund request for this order has already been decided.',
+                (float) $order->pay_received <= 0
+                    => 'This order has no payment to refund.',
+                $reason === 'cancellation'
+                    => 'This reason only applies to an order the store has cancelled.',
+                $reason === 'overpayment'
+                    => 'This order cannot be refunded for an overpayment.',
+                ! in_array($status, ['claimed', 'received'], true)
+                    => 'A product defect can only be reported after you have claimed or received the order.',
+                default => 'Product defects must be reported within ' . self::refundWindowDays . ' days of release.',
+            };
+
+            return response()->json(['success' => false, 'message' => $message], 409);
+        }
+
+        // Overpayment: staff set the excess on approval; the others default to
+        // everything paid.
+        $request = \App\Models\RefundRequest::create([
+            'ord_id'         => $order->ord_id,
+            'cust_id'        => $custId,
+            'refund_reason'  => $reason,
+            'refund_details' => $details,
+            'refund_amount'  => $reason === 'overpayment'
+                ? round(max(0, (float) $order->pay_received - (float) $order->ord_amount), 2)
+                : round((float) $order->pay_received, 2),
+            'refund_status'  => 'pending',
+            'refund_created' => now(),
+        ]);
+        self::$refundIndex = null;
+
+        $label = strtolower(self::refundReasons[$reason]);
+        $this->logCustomer($custId, 'add', 'POST /api/orders/refund-request - order #' . $order->ord_id . ' (' . $reason . ')');
+        $this->alertAdmins('[PRIORITY] Order #' . $order->ord_id . ': refund requested (' . $label . '). Review the request and approve or reject it.');
+        $this->notifyCustomer($custId, 'Order #' . $order->ord_id . ': your refund request was received. The store will review it and let you know.');
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Refund request sent. The store will review it.',
+            'data'    => self::orderPayload($order->fresh()),
+            'refund_id' => (int) $request->refund_id,
+        ], 201);
+    }
+
+    /** POST /orders/refund-decision - an admin approves or rejects a request. */
+    public function decideRefund(Request $json)
+    {
+        $user = $json->user('api');
+        if (! $this->isAdmin($user)) {
+            return response()->json(['success' => false, 'message' => 'Administrator access is required.'], 403);
+        }
+        $decision = strtolower((string) $json->input('decision'));
+        if (! in_array($decision, ['approve', 'reject'], true)) {
+            return response()->json(['success' => false, 'message' => 'Choose approve or reject.'], 422);
+        }
+        $note = trim((string) $json->input('note', ''));
+        if ($decision === 'reject' && mb_strlen($note) < 5) {
+            return response()->json(['success' => false, 'message' => 'Tell the customer why the request was rejected.'], 422);
+        }
+
+        $request = \App\Models\RefundRequest::find((int) $json->input('refund_id'));
+        if (! $request || $request->refund_status !== 'pending') {
+            return response()->json(['success' => false, 'message' => 'This refund request is no longer pending.'], 409);
+        }
+        $order = Order::find($request->ord_id);
+        if (! $order) {
+            return response()->json(['success' => false, 'message' => 'Order not found.'], 404);
+        }
+
+        if ($decision === 'reject') {
+            $request->update([
+                'refund_status'  => 'rejected',
+                'refund_note'    => $note,
+                'emp_id'         => $user->emp_id,
+                'refund_decided' => now(),
+            ]);
+            self::$refundIndex = null;
+            $this->logEmployee((int) $user->emp_id, 'edit', 'POST /api/orders/refund-decision - order #' . $order->ord_id . ' rejected');
+            $this->notifyCustomer((int) $order->cust_id, '[PRIORITY] Order #' . $order->ord_id
+                . ': your refund request was not approved. Reason: ' . $note);
+
+            return response()->json(['success' => true, 'message' => 'Refund request rejected.', 'data' => self::orderPayload($order->fresh())]);
+        }
+
+        $paid = round((float) $order->pay_received, 2);
+        $amount = round((float) ($json->input('amount') ?? $request->refund_amount), 2);
+        if ($amount <= 0 || $amount > $paid) {
+            return response()->json(['success' => false, 'message' => 'The refund must be more than ₱0 and no more than the ₱' . number_format($paid, 2) . ' paid.'], 422);
+        }
+
+        // Money back through PayMongo (sandbox: a recorded test refund). If it
+        // cannot be reached, the admin may record a refund made another way.
+        $ref = null;
+        $payId = (string) $order->pay_reference;
+        if (str_starts_with($payId, 'pay_') && PayMongoService::isConfigured()) {
+            try {
+                $refund = (new PayMongoService())->refundPayment($payId, $amount, 'Order #' . $order->ord_id . ' - ' . (self::refundReasons[$request->refund_reason] ?? 'refund'));
+                $ref = $refund['id'] ?? null;
+            } catch (\Throwable $e) {
+                if (! $json->boolean('manual')) {
+                    return response()->json([
+                        'success' => false,
+                        'code'    => 'GATEWAY_REFUND_FAILED',
+                        'message' => 'PayMongo could not process the refund. You can retry, or record it as refunded manually.',
+                    ], 502);
+                }
+            }
+        }
+
+        $request->update([
+            'refund_status'  => 'approved',
+            'refund_amount'  => $amount,
+            'refund_note'    => $note !== '' ? $note : null,
+            'refund_ref'     => $ref ?? 'manual',
+            'emp_id'         => $user->emp_id,
+            'refund_decided' => now(),
+        ]);
+        self::$refundIndex = null;
+        if ($request->refund_reason !== 'overpayment') {
+            $order->update(['ord_status' => 'refunded']);
+        }
+
+        $this->logEmployee((int) $user->emp_id, 'edit', 'POST /api/orders/refund-decision - order #' . $order->ord_id . ' approved ' . ($ref ?? 'manual'));
+        $this->notifyCustomer((int) $order->cust_id, '[PRIORITY] Order #' . $order->ord_id . ': your refund of ₱'
+            . number_format($amount, 2) . ' was approved' . ($ref ? ' and sent back through PayMongo.' : '.'));
+
+        return response()->json(['success' => true, 'message' => 'Refund approved.', 'data' => self::orderPayload($order->fresh())]);
+    }
+
     public function bookPickupSlot(Request $json)
     {
         $custId = $this->customerId($json);
@@ -2523,7 +2799,7 @@ class OrdersAPI extends Controller
                     'slot_later'   => $appointment === null,
                 ];
                 $placedNote = $appointment === null
-                    ? 'You will choose your pickup slot from your order once it is ready. We will notify you.'
+                    ? 'You will book your pickup slot from your order once it is ready. We will notify you.'
                     : 'Please proceed to your pickup appointment on '
                         . ($appointment->appoint_start
                             ? $appointment->appoint_start->format('M j, Y g:i A')
@@ -5944,6 +6220,7 @@ class OrdersAPI extends Controller
         if ($order->pickup) {
             $payload += self::pickupSlotState($order->pickup);
         }
+        $payload += self::refundState($order);
 
         return $payload;
     }

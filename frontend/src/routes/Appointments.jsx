@@ -163,6 +163,14 @@ function mapAppointment(row, order) {
     ordStatus: String(row.ord_status ?? order?.ord_status ?? '')
       .trim()
       .toLowerCase(),
+    // What the order's pickup needs (choose / rebook / change, changes left).
+    orderRaw: order
+      ? {
+          pickup_needs_slot: order.pickup_needs_slot,
+          pickup_slot_missed: order.pickup_slot_missed,
+          pickup_rebooks_left: order.pickup_rebooks_left,
+        }
+      : null,
     type,
     status,
     isToday: Boolean(iso) && iso === todayISO(),
@@ -177,6 +185,45 @@ function mapAppointment(row, order) {
     itemCount: qtyTotal || items.length || 1,
     items,
     ...STORE,
+  }
+}
+
+/*
+  Cache: the last list per customer and filter, kept for the session, so
+  coming back to this page (or to a filter already seen) paints at once and
+  refreshes quietly in the background instead of showing a loader again.
+*/
+const CACHE_PREFIX = 'appointments-cache:v2:'
+const memoryCache = new Map()
+
+function cacheKey(custId, filter) {
+  return `${CACHE_PREFIX}${custId}:${filter}`
+}
+
+function readListCache(custId, filter) {
+  if (!custId) return null
+  const key = cacheKey(custId, filter)
+  if (memoryCache.has(key)) return memoryCache.get(key)
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(key) || 'null')
+    if (Array.isArray(stored)) {
+      memoryCache.set(key, stored)
+      return stored
+    }
+  } catch {
+    /* unreadable: fetch fresh */
+  }
+  return null
+}
+
+function writeListCache(custId, filter, list) {
+  if (!custId) return
+  const key = cacheKey(custId, filter)
+  memoryCache.set(key, list)
+  try {
+    sessionStorage.setItem(key, JSON.stringify(list))
+  } catch {
+    /* storage full or blocked: memory still has it */
   }
 }
 
@@ -232,6 +279,7 @@ function Appointments() {
   // FLOW-ORD_CLAIM-01: the appointment whose appoint_qr is shown for staff to scan
   const [qrTarget, setQrTarget] = useState(null)
   const alive = useRef(true)
+  const formRef = useRef(null)
   const firstRun = useRef(true)
   const requestId = useRef(0)
 
@@ -253,14 +301,22 @@ function Appointments() {
 
     const first = firstRun.current
     firstRun.current = false
-    if (first) setLoading(true)
+    // A cached list paints at once; the request below refreshes it quietly.
+    const cached = readListCache(custId, filter)
+    if (cached) {
+      setList(cached)
+      setLoading(false)
+      setSwitching(false)
+    } else if (first) setLoading(true)
     else setSwitching(true)
     setError('')
 
     try {
       const rows = await loadAppointments({ custId, status: filter })
       if (!alive.current || currentRequest !== requestId.current) return
-      setList(sortAppointments(rows, filter))
+      const sorted = sortAppointments(rows, filter)
+      setList(sorted)
+      writeListCache(custId, filter, sorted)
     } catch (err) {
       if (!alive.current || currentRequest !== requestId.current) return
       setError(
@@ -288,6 +344,12 @@ function Appointments() {
     setLimit(PAGE_SIZE)
     load()
   }, [load, version])
+
+  // A card's Reschedule / Book again opens the form at the top of the page:
+  // bring it into view so the tap visibly does something.
+  useEffect(() => {
+    if (form) formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [form])
 
   const refresh = useCallback(() => load(), [load])
   const startAdd = useCallback(() => setForm('new'), [])
@@ -326,9 +388,10 @@ function Appointments() {
   const selectFilter = (nextFilter) => {
     if (nextFilter === filter) return
     requestId.current += 1
-    setList([])
+    const cached = readListCache(custId, nextFilter)
+    setList(cached || [])
     setError('')
-    setSwitching(true)
+    setSwitching(!cached)
     setFilter(nextFilter)
   }
 
@@ -345,7 +408,7 @@ function Appointments() {
       <div className="max-w-6xl mx-auto w-full px-4 md:px-0 py-4 md:py-2 pb-28 lg:pb-16 animate-fade-in space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-6 lg:items-start">
         {/* The booking side: the action, and the form it opens right under it.
             Not sticky while the form is open - it is taller than the screen. */}
-        <aside className={`lg:col-start-2 lg:row-start-1 space-y-4 min-w-0 ${form ? '' : 'lg:sticky lg:top-20'}`}>
+        <aside ref={formRef} className={`scroll-mt-20 lg:col-start-2 lg:row-start-1 space-y-4 min-w-0 ${form ? '' : 'lg:sticky lg:top-20'}`}>
           {/* Top action: mounts <AppointmentForm/> */}
           <button
             type="button"
@@ -442,7 +505,9 @@ function Appointments() {
                   key={appt.id}
                   appointment={appt}
                   onView={() => setViewing(appt)}
-                  onEdit={() => startEdit(appt)}
+                  onReschedule={startEdit}
+                  onBookAgain={startAdd}
+                  onChanged={refresh}
                   onCancel={handleCancel}
                   onShowQr={setQrTarget}
                 />

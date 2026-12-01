@@ -461,9 +461,9 @@ class PayMongoService
      *
      * @return array{refund_id?: string, status?: string}|array<empty>
      */
-    public function refundPayment(string $paymentIntentId, float $amount): array
+    public function refundPayment(string $paymentId, float $amount, string $notes = ''): array
     {
-        if (! self::isConfigured() || $paymentIntentId === '' || $amount <= 0) {
+        if (! self::isConfigured() || $paymentId === '' || $amount <= 0) {
             return [];
         }
 
@@ -472,11 +472,14 @@ class PayMongoService
         $response = Http::withBasicAuth($this->secretKey, '')
             ->timeout(15)
             ->post("{$this->baseUrl}/refunds", [
+                // PayMongo refunds a payment (pay_...), with one of its fixed reasons.
                 'data' => [
-                    'attributes' => [
-                        'amount' => $amountInCentavos,
-                        'payment_intent_id' => $paymentIntentId,
-                    ],
+                    'attributes' => array_filter([
+                        'amount'     => $amountInCentavos,
+                        'payment_id' => $paymentId,
+                        'reason'     => 'requested_by_customer',
+                        'notes'      => $notes !== '' ? mb_substr($notes, 0, 255) : null,
+                    ], fn ($v) => $v !== null),
                 ],
             ]);
 
@@ -484,7 +487,7 @@ class PayMongoService
             Log::error('PayMongo refundPayment failed', [
                 'status' => $response->status(),
                 'body' => $response->json(),
-                'payment_intent_id' => $paymentIntentId,
+                'payment_id' => $paymentId,
             ]);
             throw new \RuntimeException('Failed to create refund: ' . $response->body());
         }

@@ -15,13 +15,15 @@ import {
   MapPinIcon,
   MessageSquareIcon,
 } from '../ui/Icons.jsx'
-import { fetchOrder, requestCancel, updateOrder, submitDeliveryDetails } from '../../services/orders.js'
+import { fetchOrder, requestCancel, submitDeliveryDetails } from '../../services/orders.js'
 import { getTrack, scanQr } from '../../services/tracking.js'
 import { parseDate, paymentSummary } from '../../services/dashboard.js'
 import { QrScanModal } from '../ui/QRScanner.jsx'
 import DigitalReceipt from '../ui/DigitalReceipt.jsx'
 import LoadingSpinner from '../ui/LoadingSpinner.jsx'
 import PickupSlotAction from './PickupSlotAction.jsx'
+import OrderActionRow, { ORDER_ACTION_BUTTON, StarOutlineIcon, StarSolidIcon } from './OrderActionRow.jsx'
+import RefundSection from './RefundSection.jsx'
 import StoreLocationModal, { PickupLocationBox } from './StoreLocationModal.jsx'
 import { STORE_PICKUP_LABEL } from '../../data/storeLocation.js'
 import { useToast } from '../../hooks/useToast.js'
@@ -34,7 +36,6 @@ import { variationParts } from '../../utils/variation.js'
 
 const RECEIVING = ['TO CLAIM', 'IN TRANSIT', 'TO RECEIVE']
 const CAN_CANCEL = ['AWAITING PAYMENT', 'TO PROCESS']
-const CAN_REFUND = ['CLAIMED', 'RECEIVED', 'DELIVERED', 'COMPLETED']
 
 const COURIER_STATUS_LABELS = {
   ASSIGNING_DRIVER: 'Finding a driver',
@@ -254,24 +255,6 @@ export default function CustomerOrderDetailModal({
       onOrderUpdated?.()
     } catch {
       showToast('Unable to request cancellation.', 'error')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const handleRequestRefund = async () => {
-    if (busy || !orderId) return
-    if (!window.confirm('Are you sure you want to request a return and refund for this order? The store will review your request.')) {
-      return
-    }
-    setBusy(true)
-    try {
-      await updateOrder(orderId, { ord_status: 'RETURN REQUESTED' })
-      showToast('Return requested. The store will review it shortly.', 'success')
-      loadDetails()
-      onOrderUpdated?.()
-    } catch (err) {
-      showToast(err?.message || 'Unable to request return and refund.', 'error')
     } finally {
       setBusy(false)
     }
@@ -939,7 +922,7 @@ export default function CustomerOrderDetailModal({
         {/* Claimant / Student Recipient Info */}
         <div className="p-4 rounded-xl bg-[var(--surface)] border border-[var(--line)] space-y-1.5 text-xs">
           <h3 className="font-bold text-[var(--muted)] uppercase tracking-wider text-xs mb-1">
-            Claimant / Student Information
+            Customer Information
           </h3>
           <p className="text-sm font-bold text-[var(--ink)]">
             {currentUser?.fullName || '—'}
@@ -979,49 +962,35 @@ export default function CustomerOrderDetailModal({
 
         {/* Rate & review the items once the order is claimed / received */}
         {onReview && canReviewOrder(status) && (
-          <div className="p-4 bg-[var(--surface)] rounded-xl border border-[var(--line)] space-y-2.5">
-            <h3 className="text-xs font-bold text-[var(--muted)] uppercase tracking-wider">
-              How were your items?
-            </h3>
-            <div>
+          <OrderActionRow
+            icon={<StarOutlineIcon />}
+            title="Rate & Review"
+            description={reviewedAll
+              ? 'You have reviewed every item in this order. Thank you!'
+              : 'Rate each product in this order and share how it turned out.'}
+            action={(
               <button
                 type="button"
                 onClick={() => onReview({ ...order, raw: effectiveRaw || order?.raw })}
-                className="w-full sm:w-auto px-4 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 text-xs font-semibold hover:bg-amber-100 transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                className={ORDER_ACTION_BUTTON}
               >
-                <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 text-amber-500" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
+                <StarSolidIcon />
                 {reviewedAll ? 'View your reviews' : 'Rate & Review items'}
               </button>
-            </div>
-            <p className="text-xs text-[var(--muted)]">
-              {reviewedAll
-                ? 'You have reviewed every item in this order. Thank you!'
-                : 'Rate each product in this order and share how it turned out.'}
-            </p>
-          </div>
+            )}
+          />
         )}
 
-        {/* Refund / Return Request Action */}
-        {CAN_REFUND.includes(status) && (
-          <div className="p-4 bg-[var(--surface)] rounded-xl border border-[var(--line)] space-y-2.5">
-            <h3 className="text-xs font-bold text-[var(--muted)] uppercase tracking-wider">
-              Returns & Refunds
-            </h3>
-            <div>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleRequestRefund}
-                className="w-full sm:w-auto px-4 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs font-semibold hover:bg-amber-500/20 transition-colors cursor-pointer disabled:opacity-60"
-              >
-                {busy ? <LoadingSpinner size={14} /> : 'Request for Refund'}
-              </button>
-            </div>
-            <p className="text-xs text-[var(--muted)]">
-              If there is an issue with your received items, you can request a return and refund. The store will review your request.
-            </p>
-          </div>
-        )}
+        {/* Returns & Refunds: product defects only, within the window after release. */}
+        <RefundSection
+          orderId={orderId}
+          raw={effectiveRaw}
+          status={status}
+          onUpdated={() => {
+            loadDetails()
+            onOrderUpdated?.()
+          }}
+        />
 
         {/* Return / Refund Requested Notice */}
         {['RETURN REQUESTED', 'TO CANCEL', 'CANCEL REQUESTED'].includes(status) && (

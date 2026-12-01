@@ -1074,6 +1074,7 @@ class UserAPI extends Controller
         if ($order->pickup) {
             $payload += OrdersAPI::pickupSlotState($order->pickup);
         }
+        $payload += OrdersAPI::refundState($order);
 
         $appointment = $order->pickup?->appointment ?? null;
         if ($appointment) {

@@ -279,7 +279,7 @@ export default function Notifications() {
         {/* Categories + Mark All as Read: a card on the right on wide
             screens, kept in view while the list scrolls. */}
         <aside className="hidden lg:block lg:col-start-2 lg:row-start-1 lg:sticky lg:top-20 rounded-2xl border border-slate-200/80 bg-white shadow-2xs p-5 md:p-6 space-y-4">
-          <h2 className="text-lg font-semibold text-gray-900">Categories</h2>
+          <h2 className="text-lg font-semibold text-gray-900">Filter By</h2>
           <div role="tablist" aria-orientation="vertical" className="space-y-1">
             {tabs.map(({ label, count }) => {
               const active = activeTab === label

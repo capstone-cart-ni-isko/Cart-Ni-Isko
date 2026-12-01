@@ -82,24 +82,29 @@ function StarInput({ value, onChange, disabled, label }) {
             onClick={() => onChange(star)}
             onMouseEnter={() => !disabled && setHover(star)}
             onKeyDown={onKeyDown}
-            className="p-1 rounded-md transition-transform enabled:hover:scale-110 enabled:cursor-pointer disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-brand-orange"
+            className="p-1.5 rounded-lg transition-transform enabled:hover:scale-110 enabled:cursor-pointer disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-brand-orange"
           >
+            {/* Outline when empty, filled amber when chosen. */}
             <svg
               viewBox="0 0 24 24"
               className={`w-8 h-8 transition-colors ${
-                star <= shown ? 'text-amber-400' : 'text-slate-200'
+                star <= shown ? 'text-amber-400 fill-amber-400' : 'text-slate-400 fill-transparent'
               }`}
-              fill="currentColor"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinejoin="round"
               aria-hidden="true"
             >
-              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              <path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" />
             </svg>
           </button>
         ))}
       </div>
-      <span className="text-sm font-semibold text-slate-700 min-w-[5.5rem]" aria-live="polite">
-        {RATING_LABELS[shown] || 'Tap a star'}
-      </span>
+      {shown > 0 && (
+        <span className="text-sm font-semibold text-slate-600" aria-live="polite">
+          {RATING_LABELS[shown]}
+        </span>
+      )}
     </div>
   )
 }
@@ -129,7 +134,24 @@ const STATUS_CHIP = {
   rejected: { label: 'Not approved', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
 }
 
-function ReviewItem({ product, saved, orderId, onSaved }) {
+const InfoNote = () => (
+  <p className="flex items-center gap-2.5 rounded-xl bg-orange-50 border border-orange-100 px-4 py-3 text-xs sm:text-sm text-orange-700 dark:bg-orange-950/30 dark:border-orange-900/50 dark:text-orange-300">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5 shrink-0" aria-hidden="true">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 16v-4" />
+      <path d="M12 8h.01" />
+    </svg>
+    Reviews appear on the product page after the store approves them.
+  </p>
+)
+
+/**
+ * One product's review. `single` = the order has just this product: the
+ * approval note and the Cancel / Submit pair close the dialog's content, as
+ * in the design; with several products each card carries its own Submit and
+ * the note is shown once above the list.
+ */
+function ReviewItem({ product, saved, orderId, onSaved, single = false, onCancel }) {
   const { showToast } = useToast()
   const status = saved?.status || 'none'
   // An approved review is final (the server refuses edits); a rejected one is
@@ -203,31 +225,28 @@ function ReviewItem({ product, saved, orderId, onSaved }) {
     }
   }
 
+  const meta = [product.variants.join(', '), `Qty: ${product.qty}`].filter(Boolean).join('  •  ')
+
   return (
-    <li className="rounded-xl border border-slate-200 bg-white p-4 space-y-3.5">
-      <div className="flex items-start gap-3">
-        <div className="w-14 h-14 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0 overflow-hidden">
+    <li className={single ? 'space-y-5' : 'rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-5 dark:border-[var(--line)]'}>
+      {/* Product */}
+      <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:bg-[var(--surface-2)] dark:border-[var(--line)]">
+        <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-white border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden dark:border-[var(--line)]">
           {product.image ? (
-            <img
-              src={getImageUrl(product.image)}
-              alt={product.name}
-              className="w-full h-full object-contain p-1"
-            />
+            <img src={getImageUrl(product.image)} alt={product.name} className="w-full h-full object-contain p-1.5" />
           ) : (
-            <ShirtIcon className="w-6 h-6 text-brand-orange opacity-40" />
+            <ShirtIcon className="w-7 h-7 text-brand-orange opacity-40" />
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-slate-900 leading-snug">{product.name}</p>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {[product.variants.join(', '), `Qty ${product.qty}`].filter(Boolean).join(' · ')}
-          </p>
+          <p className="text-sm sm:text-base font-bold text-slate-900 leading-snug dark:text-[var(--ink)]">{product.name}</p>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1 whitespace-pre-wrap dark:text-[var(--muted)]">{meta}</p>
         </div>
-        <span
-          className={`shrink-0 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border ${chip.cls}`}
-        >
-          {chip.label}
-        </span>
+        {status !== 'none' && (
+          <span className={`shrink-0 self-start text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border ${chip.cls}`}>
+            {chip.label}
+          </span>
+        )}
       </div>
 
       {locked ? (
@@ -243,22 +262,21 @@ function ReviewItem({ product, saved, orderId, onSaved }) {
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-5">
           {status === 'rejected' && (
             <p className="text-xs text-rose-700 bg-rose-50 border border-rose-100 rounded-lg px-3 py-2 leading-relaxed">
               Your earlier review was not approved by the store. You can write a new one below.
             </p>
           )}
           {editing && (
-            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 leading-relaxed">
+            <p className="text-xs text-orange-700 bg-orange-50 border border-orange-100 rounded-lg px-3 py-2 leading-relaxed">
               Your review is waiting for store approval. You can still change it until then.
             </p>
           )}
 
-          <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">
-              Your rating
-            </p>
+          {/* Rating */}
+          <div className="pb-5 border-b border-slate-200 dark:border-[var(--line)]">
+            <p className="text-base font-bold text-slate-900 mb-1.5 dark:text-[var(--ink)]">Your Rating</p>
             <StarInput
               value={rating}
               onChange={(value) => {
@@ -275,12 +293,13 @@ function ReviewItem({ product, saved, orderId, onSaved }) {
             )}
           </div>
 
+          {/* Written review */}
           <div>
             <label
               htmlFor={`review-text-${product.prodId}`}
-              className="text-xs font-semibold text-slate-500 uppercase tracking-wider block mb-1"
+              className="block text-base font-bold text-slate-900 mb-2 dark:text-[var(--ink)]"
             >
-              Your review <span className="normal-case font-medium text-slate-400">(optional)</span>
+              Your Review <span className="font-normal text-slate-700 dark:text-[var(--ink-2)]">(optional)</span>
             </label>
             <textarea
               id={`review-text-${product.prodId}`}
@@ -289,15 +308,15 @@ function ReviewItem({ product, saved, orderId, onSaved }) {
               disabled={busy}
               rows={3}
               maxLength={REVIEW_MAX_LENGTH}
-              placeholder="How is the quality, fit and value? Help other students decide."
+              placeholder="Share your experience with this product..."
               aria-invalid={Boolean(textError)}
-              className={`w-full text-sm rounded-lg border px-3 py-2 resize-none focus:border-brand-orange focus:ring-brand-orange/30 disabled:bg-slate-50 ${textError ? 'border-rose-300' : 'border-slate-200'}`}
+              className={`w-full text-sm rounded-xl border px-4 py-3 resize-none bg-white placeholder:text-slate-400 focus:outline-none focus:border-brand-orange focus:ring-2 focus:ring-brand-orange/20 disabled:bg-slate-50 dark:bg-[var(--surface)] ${textError ? 'border-rose-300' : 'border-slate-200 dark:border-[var(--line)]'}`}
             />
-            <div className="flex items-start justify-between gap-2 mt-0.5">
+            <div className="flex items-start justify-between gap-2 mt-1">
               <p className="text-xs font-semibold text-rose-600" role={textError ? 'alert' : undefined}>
                 {textError}
               </p>
-              <p className={`text-[11px] shrink-0 ${text.length >= REVIEW_MAX_LENGTH ? 'text-rose-600 font-semibold' : 'text-slate-400'}`}>
+              <p className={`text-xs shrink-0 tabular-nums ${text.length >= REVIEW_MAX_LENGTH ? 'text-rose-600 font-semibold' : 'text-slate-500'}`}>
                 {text.length}/{REVIEW_MAX_LENGTH}
               </p>
             </div>
@@ -309,24 +328,28 @@ function ReviewItem({ product, saved, orderId, onSaved }) {
             </p>
           )}
 
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-[11px] text-slate-400 leading-snug">
-              Reviews appear on the product page after the store approves them.
-            </p>
+          {single && <InfoNote />}
+
+          <div className="flex items-center justify-end gap-3">
+            {single && onCancel && (
+              <Button variant="secondary" onClick={onCancel} disabled={busy} className="h-11 px-6">
+                Cancel
+              </Button>
+            )}
             <Button
               variant="primary"
               onClick={submit}
               disabled={busy || unchanged || Boolean(textError)}
-              className="h-9 px-4 text-xs shrink-0"
+              className="h-11 px-6"
             >
               {busy ? (
                 <>
                   <LoadingSpinner size={14} /> Saving…
                 </>
               ) : editing ? (
-                'Update review'
+                'Update Review'
               ) : (
-                'Submit review'
+                'Submit Review'
               )}
             </Button>
           </div>
@@ -380,19 +403,23 @@ export default function OrderReviewModal({ isOpen, order, onClose }) {
     const status = saved[p.prodId]?.status
     return status === 'pending' || status === 'approved'
   }).length
+  // One product: the card closes with its own Cancel / Submit pair, so the
+  // dialog footer is not needed (a published review still gets Done).
+  const single = products.length === 1
+  const singleEditable = single && !loading && saved[products[0].prodId]?.status !== 'approved'
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
       size="wide"
-      title={orderId ? `Rate & review · Order #${orderId}` : 'Rate & review'}
-      subtitle="Tell other students how each item turned out."
-      footer={
-        <Button variant="secondary" onClick={onClose} className="h-10 px-5">
-          Done
+      title="Rate & Review"
+      subtitle={orderId ? `Order #${orderId}  •  Help other students with your feedback.` : 'Help other students with your feedback.'}
+      footer={single && singleEditable ? null : (
+        <Button variant="secondary" onClick={onClose} className="h-11 px-6">
+          {done === products.length ? 'Done' : 'Close'}
         </Button>
-      }
+      )}
     >
       <div className="modal-scroll space-y-4 pr-1">
         {loading ? (
@@ -411,6 +438,9 @@ export default function OrderReviewModal({ isOpen, order, onClose }) {
               </p>
             )}
 
+            {!single && <InfoNote />}
+
+            {!single && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
                 <span>
@@ -433,8 +463,9 @@ export default function OrderReviewModal({ isOpen, order, onClose }) {
                 />
               </div>
             </div>
+            )}
 
-            <ul className="space-y-3">
+            <ul className="space-y-4">
               {products.map((product) => (
                 <ReviewItem
                   key={product.prodId}
@@ -442,6 +473,8 @@ export default function OrderReviewModal({ isOpen, order, onClose }) {
                   saved={saved[product.prodId]}
                   orderId={orderId}
                   onSaved={load}
+                  single={single}
+                  onCancel={onClose}
                 />
               ))}
             </ul>

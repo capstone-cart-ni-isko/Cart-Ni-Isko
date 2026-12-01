@@ -143,3 +143,30 @@ export async function bookPickupSlot(ordId, appointStart) {
   const res = await apiPost('/orders/pickup-slot', { ord_id: ordId, appoint_start: appointStart })
   return res?.data || null
 }
+
+/**
+ * POST /orders/refund-request - the customer asks for a refund on one of
+ * the policy's grounds: 'defect' (within the window after release),
+ * 'overpayment' or 'cancellation' (the store cancelled a paid order).
+ * Returns the updated order payload.
+ */
+export async function requestRefund(ordId, details, reason = 'defect') {
+  const res = await apiPost('/orders/refund-request', { ord_id: ordId, details, reason })
+  return res?.data || null
+}
+
+/**
+ * POST /orders/refund-decision (admin) - approve (refunded through PayMongo,
+ * or recorded manually with `manual: true` when the gateway fails) or reject
+ * with a reason for the customer.
+ */
+export async function decideRefund({ refundId, decision, note = '', amount = null, manual = false }) {
+  const res = await apiPost('/orders/refund-decision', {
+    refund_id: refundId,
+    decision,
+    note,
+    ...(amount != null ? { amount } : {}),
+    ...(manual ? { manual: true } : {}),
+  })
+  return res?.data || null
+}

@@ -105,6 +105,7 @@ function mapNotification(row, index) {
     tag: details.tag,
     tagClass: details.tagClass,
     time: created ? timeAgo(new Date(created)) : 'Just now',
+    createdAt: created ? new Date(created) : null,
     // FLOW-NOTIF-05 - unread rows carry no *_read stamp.
     read: Boolean(row.empnotif_read ?? row.read),
     targetUrl: extractAdminTarget(message, row),
@@ -228,6 +229,26 @@ export default function AdminNotifications() {
   const unread = items.filter((n) => !n.read)
   const shown = filter === 'unread' ? unread : items
 
+  // Same grouping as the customer inbox: Today / This week / Earlier,
+  // newest first inside each.
+  const startOfToday = new Date()
+  startOfToday.setHours(0, 0, 0, 0)
+  const startOfWeek = new Date(startOfToday)
+  startOfWeek.setDate(startOfWeek.getDate() - 6)
+  const timeOf = (n) => (n.createdAt && !Number.isNaN(n.createdAt.getTime()) ? n.createdAt.getTime() : Number.MAX_SAFE_INTEGER)
+  const groups = [
+    { label: 'Today', items: [] },
+    { label: 'This week', items: [] },
+    { label: 'Earlier', items: [] },
+  ]
+  shown.forEach((n) => {
+    const at = timeOf(n)
+    if (at >= startOfToday.getTime()) groups[0].items.push(n)
+    else if (at >= startOfWeek.getTime()) groups[1].items.push(n)
+    else groups[2].items.push(n)
+  })
+  groups.forEach((group) => group.items.sort((a, b) => timeOf(b) - timeOf(a)))
+
   return (
     <AdminLayout>
       <div className="max-w-4xl mx-auto space-y-5">
@@ -298,14 +319,24 @@ export default function AdminNotifications() {
           </div>
         ) : (
           <div className="space-y-3">
-            {shown.map((item) => (
-              <NotificationCard
-                key={item.id}
-                notification={item}
-                onClick={openNotification}
-                actionLabel="View details"
-              />
-            ))}
+            {groups
+              .filter((group) => group.items.length > 0)
+              .map((group) => (
+                <section key={group.label} className="space-y-2.5" aria-label={group.label}>
+                  <h2 className="pt-1 text-xs font-bold uppercase tracking-wider text-gray-500">
+                    {group.label}
+                  </h2>
+                  {group.items.map((item) => (
+                    <NotificationCard
+                      key={item.id}
+                      notification={item}
+                      onClick={openNotification}
+                      showMeta={false}
+                      showFooter={false}
+                    />
+                  ))}
+                </section>
+              ))}
 
             <div className="text-xs text-slate-400 font-medium pt-1 text-center sm:text-left">
               Showing {shown.length} of {items.length} notification{items.length === 1 ? '' : 's'}

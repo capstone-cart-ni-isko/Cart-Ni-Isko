@@ -1006,7 +1006,7 @@ function CheckoutPlaceholder() {
                   held here until the order (and appointment) are created. */}
               {dispatchType === 'pickup' && orderHasPreorder && (
                 <p className="mt-4 p-3.5 rounded-xl border border-orange-200 bg-orange-50/70 text-xs text-slate-700 leading-relaxed">
-                  Your order has a pre-order item, so you will choose your pickup slot once the order is ready.
+                  Your order has a pre-order item, so you will book your pickup slot once the order is ready.
                   We will notify you when it is time to book.
                 </p>
               )}

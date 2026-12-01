@@ -285,7 +285,7 @@ function OrderPlacedView({ order, payRef, customerName, paymentMethod, confirmed
           {isDelivery
             ? 'We will notify you once your order is dispatched with the courier. You can monitor the real-time fulfillment status directly from your order tracking page.'
             : slotLater
-            ? 'We will notify you when your order is ready. You will then choose a pickup slot from your order details, and your QR code for claiming will appear there.'
+            ? 'We will notify you when your order is ready. You will then book a pickup slot from your order details, and your QR code for claiming will appear there.'
             : 'We will notify you when your items are ready for pickup. Simply present your order QR code from your order details screen at the store counter to claim.'}
         </p>
       </div>

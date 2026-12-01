@@ -109,6 +109,10 @@ Route::middleware('auth:api')->group(function () {
     Route::post('/checkout/payment/intent', [OrdersAPI::class, 'createPaymentIntent'])->middleware('throttle:10,1');
     // The customer books, rebooks or changes the pickup slot of their own order.
     Route::post('/orders/pickup-slot', [OrdersAPI::class, 'bookPickupSlot'])->middleware('throttle:20,1');
+    // Refunds (policy: product defects validated upon release): the customer
+    // asks, an admin approves (PayMongo refund) or rejects.
+    Route::post('/orders/refund-request', [OrdersAPI::class, 'requestRefund'])->middleware('throttle:10,1');
+    Route::post('/orders/refund-decision', [OrdersAPI::class, 'decideRefund'])->middleware('role:staff');
     // An existing order still awaiting payment can reopen hosted checkout
     // without placing a new order or signing in again.
     Route::post('/checkout/payment/resume', [OrdersAPI::class, 'resumePayment']);

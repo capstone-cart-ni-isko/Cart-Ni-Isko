@@ -16,19 +16,22 @@ const CalendarIcon = () => (
 
 /**
  * The pickup-slot action of one order, in whichever form the order needs:
- *   - a ready pre-order with no slot yet  -> "Choose pickup slot"
+ *   - a ready pre-order with no slot yet  -> "Book a pickup slot"
  *   - a missed pickup (Unclaimed)          -> "Book a new pickup slot"
  *   - an upcoming slot                     -> "Reschedule pickup"
  * Every change after the first slot counts toward the store's limit, and the
  * new slot comes with a new QR code. Renders nothing when no action applies.
  */
-export default function PickupSlotAction({ orderId, raw, status, onBooked, className = '' }) {
+export default function PickupSlotAction({ orderId, raw, status, onBooked, className = '', asButton = false, buttonClassName = '' }) {
   const { showToast } = useToast()
   const { currentUser } = useAuth()
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
 
   const needsSlot = raw?.pickup_needs_slot === true
+  // A slot that was booked and missed (No Show): book a new one, even when
+  // the order itself is still processing or marked ready.
+  const missed = raw?.pickup_slot_missed === true
   const left = Number.isFinite(Number(raw?.pickup_rebooks_left)) ? Number(raw.pickup_rebooks_left) : null
   const upper = String(status || '').toUpperCase()
   const unclaimed = upper === 'UNCLAIMED'
@@ -36,19 +39,20 @@ export default function PickupSlotAction({ orderId, raw, status, onBooked, class
   const preparing = upper === 'TO PROCESS' || upper === 'PROCESSING'
 
   // A pre-order still being prepared has no slot yet: say when it comes.
-  if (needsSlot && preparing) {
+  if (needsSlot && preparing && !missed) {
+    if (asButton) return null
     return (
       <div className={`pt-2 border-t border-[var(--line)] ${className}`}>
         <p className="text-xs text-[var(--muted)]">
-          You will choose your pickup slot here once your order is ready. We will notify you.
+          You will book your pickup slot here once your order is ready. We will notify you.
         </p>
       </div>
     )
   }
 
   let mode = null
-  if (needsSlot && ready) mode = 'choose'
-  else if (unclaimed) mode = 'rebook'
+  if (unclaimed || (missed && (ready || preparing))) mode = 'rebook'
+  else if (needsSlot && ready) mode = 'choose'
   else if (!needsSlot && (ready || preparing)) mode = 'change'
   if (!mode) return null
 
@@ -56,9 +60,9 @@ export default function PickupSlotAction({ orderId, raw, status, onBooked, class
   const outOfChanges = isChange && left === 0
 
   const copy = {
-    choose: { prompt: 'Your order is ready. Choose when you will pick it up.', button: 'Choose pickup slot', title: 'Choose your pickup slot' },
+    choose: { prompt: 'Your order is ready. Book when you will pick it up.', button: 'Book a pickup slot', title: 'Book a pickup slot' },
     rebook: { prompt: 'You missed your pickup slot. Book a new one to collect your order.', button: 'Book a new pickup slot', title: 'Book a new pickup slot' },
-    change: { prompt: 'Need a different pickup time?', button: 'Reschedule pickup', title: 'Pick a new pickup slot' },
+    change: { prompt: 'Need a different pickup time?', button: 'Reschedule pickup', title: 'Reschedule pickup' },
   }[mode]
 
   const handleSlot = async (slot) => {
@@ -71,6 +75,57 @@ export default function PickupSlotAction({ orderId, raw, status, onBooked, class
     } catch (err) {
       setError(err?.message || 'The pickup slot could not be saved. Please try again.')
     }
+  }
+
+  const dialog = open && (
+    <Modal isOpen={open} onClose={() => setOpen(false)} title={copy.title} subtitle={`Order #${orderId}`} size="wide">
+      <div className="space-y-2">
+        {isChange && left !== null && (
+          <p className="text-xs text-[var(--muted)]">
+            {left} change{left === 1 ? '' : 's'} left. A new slot gives you a new QR code.
+          </p>
+        )}
+        {error && (
+          <p className="field-error" role="alert">
+            {error}
+          </p>
+        )}
+        <AppointmentForm
+          type="PICKUP"
+          custId={currentUser?.cust_id ?? currentUser?.id}
+          collectOnly
+          title="Pick a claim slot"
+          onSuccess={handleSlot}
+          onCancel={() => setOpen(false)}
+        />
+      </div>
+    </Modal>
+  )
+
+  // Compact form for list cards: just the action (and its dialog).
+  if (asButton) {
+    return outOfChanges ? (
+      <span
+        title="You have used all your pickup changes. Contact the store to change this pickup."
+        className={`${buttonClassName} opacity-60 cursor-not-allowed`}
+      >
+        Contact store to change
+      </span>
+    ) : (
+      <>
+        <button
+          type="button"
+          onClick={() => {
+            setError('')
+            setOpen(true)
+          }}
+          className={buttonClassName}
+        >
+          {copy.button}
+        </button>
+        {dialog}
+      </>
+    )
   }
 
   return (
@@ -101,25 +156,7 @@ export default function PickupSlotAction({ orderId, raw, status, onBooked, class
         </p>
       )}
 
-      {open && (
-        <Modal isOpen={open} onClose={() => setOpen(false)} title={copy.title} subtitle={`Order #${orderId}`} size="wide">
-          <div className="space-y-2">
-            {error && (
-              <p className="field-error" role="alert">
-                {error}
-              </p>
-            )}
-            <AppointmentForm
-              type="PICKUP"
-              custId={currentUser?.cust_id ?? currentUser?.id}
-              collectOnly
-              title="Pick a claim slot"
-              onSuccess={handleSlot}
-              onCancel={() => setOpen(false)}
-            />
-          </div>
-        </Modal>
-      )}
+      {dialog}
     </div>
   )
 }

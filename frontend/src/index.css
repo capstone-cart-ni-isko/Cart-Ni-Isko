@@ -1390,3 +1390,53 @@ textarea.field-input { height: auto; padding: 0.5rem 0.75rem; resize: vertical; 
   }
   .grid-catalog { gap: 1rem; }
 }
+
+/* Form choice controls drawn in the brand style instead of the browser's
+   (which paints them black): white with a light border, then brand orange
+   with a white dot / white check when chosen. */
+.ui-radio,
+.ui-check {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  border: 1.5px solid #cbd5e1;
+  background-color: #fff;
+  background-position: center;
+  background-repeat: no-repeat;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.ui-radio { border-radius: 9999px; }
+.ui-check { border-radius: 0.3rem; }
+.ui-radio:hover:not(:disabled),
+.ui-check:hover:not(:disabled) { border-color: var(--color-brand-orange); }
+.ui-radio:checked {
+  border-color: var(--color-brand-orange);
+  background-color: var(--color-brand-orange);
+  background-image: radial-gradient(circle, #fff 0 28%, transparent 32%);
+}
+.ui-check:checked {
+  border-color: var(--color-brand-orange);
+  background-color: var(--color-brand-orange);
+  background-size: 0.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+.ui-radio:focus-visible,
+.ui-check:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(249 115 22 / 0.3);
+}
+.ui-radio:disabled,
+.ui-check:disabled {
+  cursor: not-allowed;
+  background-color: #f8fafc;
+  border-color: #e2e8f0;
+}
+.dark .ui-radio:not(:checked),
+.dark .ui-check:not(:checked) {
+  background-color: var(--surface);
+  border-color: var(--line);
+}
